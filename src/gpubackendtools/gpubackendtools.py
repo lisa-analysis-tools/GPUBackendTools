@@ -416,7 +416,7 @@ class CpuBackend(Backend, abc.ABC):
         Returns:
             BackendMethods: The package's method table with ``xp=numpy``.
         """
-        raise not NotImplementedError
+        raise NotImplementedError
 
     @staticmethod
     def check_numpy() -> typing.ModuleType:
@@ -742,12 +742,6 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
     Construction runs :meth:`_CudaBackend.check_cuda_backend` with the driver range
     ``[11.2, 12.0)`` and declares ``Feature.CUPY | Feature.CUDA | Feature.GPU``. A concrete
     subclass sets ``_name`` / ``_backend_name`` and implements :meth:`cuda11x_module_loader`.
-
-    Warning:
-        ``__init__`` passes ``Cuda11xBackend.cuda11x_module_loader`` (this abstract method)
-        to the checks, not the subclass override as the 12.x / 13.x classes do. Once the
-        plugin module and CuPy checks pass, loading raises ``NotImplementedError``, which
-        the registry does not catch.
     """
 
     @staticmethod
@@ -829,8 +823,8 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
             backend_module_name=self.backend_name,
             cuda_min=(11, 2),
             cuda_max=(12, 0),
-            module_loader=Cuda11xBackend.cuda11x_module_loader,
-            dynlib_loader=Cuda11xBackend.cuda11x_dynlib_loader,
+            module_loader=self.__class__.cuda11x_module_loader,
+            dynlib_loader=self.__class__.cuda11x_dynlib_loader,
         )
         Feature = Backend.Feature
 

@@ -73,10 +73,9 @@ GBTBackendConsumer(BackendConsumer)   # prefixes "gbt_" onto any force_backend s
   `import gpubackendtools`), so a bare list such as `GPU_RECOMMENDED()` resolves to
   `gbt_*` backends, NOT to the calling package's own: downstream `supported_backends()` must
   return prefixed names (`["mypkg_" + f for f in cls.GPU_RECOMMENDED()]`).
-- Only `globals.get_backend` resolves the aliases: `"<pkg>_cuda"` → first available of
-  `<pkg>_cuda13x → _cuda12x → _cuda11x`, and `"<pkg>_gpu"` → same. `has_backend` takes exact
-  registry keys only (`has_backend("gbt_cuda")` raises `ValueError`; its bare `"cuda"`/`"gpu"`
-  special case recurses into unregistered bare names and raises `ValueError` too).
+- `globals.get_backend` and `globals.has_backend` resolve the aliases: `"<pkg>_cuda"` → first
+  available of `<pkg>_cuda13x → _cuda12x → _cuda11x`, and `"<pkg>_gpu"` → same. A bare
+  `"cuda"` is not a registry key and raises `ValueError`.
   `BackendsManager.get_backend` / `.has_backend` take exact keys.
 - `BackendConsumer(force_backend=...)` hands a string to `globals.get_backend`, so a bare
   flavor (`"cpu"`) raises `ValueError` there; bare flavors work only through a subclass that
@@ -160,10 +159,7 @@ submodules: `gpubackendtools.gpubackendtools` for `Backend` / `BackendMethods` /
   `NotImplementedError`.
 - `interpolate.CubicSplineInterpolant` — concrete reference class (not re-exported at top level;
   `from gpubackendtools.interpolate import CubicSplineInterpolant`).
-- `__all__` also lists `get_logger`, `get_config`, `get_config_setter`, `get_file_manager`,
-  which the package namespace does not define, so `from gpubackendtools import *` raises
-  `AttributeError` (import them from `gpubackendtools.globals`; `get_file_manager` does not
-  exist).
+- `get_logger`, `get_config`, `get_config_setter` — re-exported from `gpubackendtools.globals`.
 - Sphinx API pages: `docs/source/user/gpubackendtools.rst` (names, lookup rules, the
   downstream-backend contract, backend classes, registry, GBT/JAX backends, exceptions),
   `parallelbase.rst`, `interpolate.rst` (spline + JAX spline functions), `globals.rst`
@@ -184,9 +180,7 @@ submodules: `gpubackendtools.gpubackendtools` for `Backend` / `BackendMethods` /
   module, CuPy and (on a failed first load) the driver version inside `check_cuda_backend()`,
   whose `module_loader` (`GBTCuda12xBackend.cuda12x_module_loader`, etc.) imports
   `gbt_backend_cuda12x.interp` — so a machine can have 0, 1, or all 3 CUDA plugins installed
-  and only the importable ones become `BackendStatusLoaded`. Caveat: `Cuda11xBackend.__init__`
-  passes the abstract `Cuda11xBackend.cuda11x_module_loader` (not the subclass override), so
-  any `*_cuda11x` backend raises `NotImplementedError` once its plugin and CuPy checks pass.
+  and only the importable ones become `BackendStatusLoaded`.
 - **`Backend.__reduce__`** (with the module-level `_resolve_backend_for_unpickle`, both in
   `gpubackendtools.py`) makes every `Backend` instance picklable
   *by registry name* rather than by value: pickle stores `(_resolve_backend_for_unpickle, (name,))`
@@ -284,9 +278,9 @@ importable `gbt_backend_<flavor>.interp` module (the LAT/GBGPU/BBHx loaders impo
   `jax_enable_x64` process-wide. No downstream package uses `gbt_jax`; LAT has its own
   `lisatools_jax`.
 - **Bug notes live in docstrings.** The 2026-10 docstring pass documented present defects as
-  `Warning:` / `Raises:` text (e.g. `Cuda11xBackend`, `globals.has_backend`, `Configuration`,
-  `ConfigurationSetter`, `CubicSplineInterpolant.__call__` on JAX, the `exceptions` /
-  `cutils` module notes); edit them when the defects are fixed.
+  `Warning:` / `Raises:` text (e.g. `Configuration`, `ConfigurationSetter`,
+  `CubicSplineInterpolant.__call__` on JAX, the `exceptions` / `cutils` module notes); edit
+  them when the defects are fixed. What is open is on `docs/source/general/todos.rst`.
 - **`git status` on this repo is currently on branch `spline`**, not `main`, with an untracked
   `_version.py` (normal setuptools_scm artifact, not committed).
 

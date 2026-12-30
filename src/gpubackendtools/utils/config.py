@@ -203,10 +203,9 @@ class ConfigConsumer(abc.ABC):
         set_args: Already-converted values keyed by label. Default ``None``.
 
     Raises:
-        AttributeError: When an entry ends up without a value or a value fails
-            ``validate``: the intended ``exceptions.ConfigurationMissing`` /
-            ``exceptions.ConfigurationValidationError`` classes do not exist in
-            :mod:`gpubackendtools.exceptions`.
+        ConfigurationMissing: When an entry ends up without a value.
+        ConfigurationValidationError: When a value fails ``validate``. Several errors are
+            raised together as an ``ExceptionGroup``.
     """
 
     _entries: Dict[str, ConfigEntry]
@@ -678,9 +677,9 @@ class Configuration(ConfigConsumer):
         set_args: Values keyed by label (highest priority). Default ``None``.
 
     Warning:
-        A non-empty ``enabled_backends`` list fails validation with ``NameError``
-        (``KNOWN_BACKENDS`` is not defined), and the backend registry ignores the value
-        anyway.
+        A value for ``enabled_backends`` is refused with
+        :class:`~gpubackendtools.exceptions.ConfigurationValidationError`: the backend
+        registry does not use this option.
 
     Example:
         >>> from gpubackendtools.utils.config import Configuration
@@ -817,9 +816,7 @@ class Configuration(ConfigConsumer):
                 env_var="ENABLED_BACKENDS",
                 cfg_entry="enabled-backends",
                 convert=lambda x: [v.lower() for v in userinput_to_strlist(x)],
-                validate=lambda x: all(v in KNOWN_BACKENDS for v in x)
-                if x is not None
-                else True,
+                validate=Configuration._refuse_enabled_backends,
             ),
         ]
 
@@ -850,6 +847,16 @@ class Configuration(ConfigConsumer):
             return as_int_level
         raise exceptions.ConfigurationValidationError(
             "'{}' is not a valid log level.".format(input)
+        )
+
+    @staticmethod
+    def _refuse_enabled_backends(backends: Optional[List[str]]) -> bool:
+        """Accept no value: the registry does not use it, so a value would be ignored."""
+        if not any(backends or []):
+            return True
+        raise exceptions.ConfigurationValidationError(
+            "The option 'enabled_backends' (GPUBACKENDTOOLS_ENABLED_BACKENDS) has no effect "
+            "and is not accepted. Choose a backend with 'force_backend' instead."
         )
 
     def _apply_verbosity(self, level):
