@@ -55,8 +55,16 @@ set(GBT_CUDA_ARCH "native"
           CMAKE_CUDA_ARCHITECTURES).")
 set_property(GLOBAL APPEND PROPERTY GBT_OPTION_NAMES GBT_CUDA_ARCH)
 
+# GBT_MARCH sets the processor that the CPU code is compiled for:
+#
+# * native: the processor of this machine (default). The result may stop with
+#   "illegal instruction" on another machine.
+# * portable: the baseline of the published wheels. On x86-64 this is x86-64-v2
+#   (Intel since 2008, AMD since 2011): SSE4.2, no AVX, no AVX-512. Elsewhere it
+#   is the compiler's own baseline: armv8-a on Linux, the M1 on macOS.
+# * any other value is given to the compiler as -march=<value>
 set(GBT_MARCH "native"
-    CACHE STRING "Value of the -march compiler option if supported by compiler")
+    CACHE STRING "Processor to compile for: native, portable, or a -march value")
 set_property(GLOBAL APPEND PROPERTY GBT_OPTION_NAMES GBT_MARCH)
 
 
@@ -159,11 +167,22 @@ add_library(gpubackendtools INTERFACE)
 # ---- Enable building the CPU version of backends by default ----
 set_target_properties(gpubackendtools PROPERTIES WITH_CPU ON)
 
-# ---- Test whether the GBT_MARCH option is supported by CXX compiler ----
+# ---- Turn GBT_MARCH into a compiler option, if the compiler supports it ----
 include(CheckCXXCompilerFlag)
-set(GBT_MARCH_CXX_OPT "-march=${GBT_MARCH}")
-check_cxx_compiler_flag("${GBT_MARCH_CXX_OPT}" CXX_COMPILER_SUPPORTS_GBT_MARCH)
-if(CXX_COMPILER_SUPPORTS_GBT_MARCH)
+if(NOT GBT_MARCH STREQUAL "portable")
+  set(GBT_MARCH_CXX_OPT "-march=${GBT_MARCH}")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+  set(GBT_MARCH_CXX_OPT "-march=x86-64-v2")
+else()
+  set(GBT_MARCH_CXX_OPT "")
+endif()
+if(GBT_MARCH_CXX_OPT)
+  check_cxx_compiler_flag("${GBT_MARCH_CXX_OPT}"
+                          CXX_COMPILER_SUPPORTS_GBT_MARCH)
+endif()
+if(NOT GBT_MARCH_CXX_OPT)
+  message(STATUS "The CPU code is compiled for the compiler's own baseline.")
+elseif(CXX_COMPILER_SUPPORTS_GBT_MARCH)
   set_property(TARGET gpubackendtools PROPERTY CXX_MARCH
                                                  "${GBT_MARCH_CXX_OPT}")
   message(STATUS "The CXX compiler supports option '${GBT_MARCH_CXX_OPT}'.")
