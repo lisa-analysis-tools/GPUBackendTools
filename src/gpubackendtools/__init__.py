@@ -9,7 +9,8 @@ Top-level names:
 
 - :func:`get_backend`, :func:`has_backend`, :func:`get_first_backend`, :class:`Globals`
   (from :mod:`gpubackendtools.globals`);
-- :class:`ParallelModuleBase`, the base of every backend-dispatching class;
+- :class:`BackendConsumer`, the base of every backend-dispatching class (its earlier name,
+  ``ParallelModuleBase``, still works);
 - :func:`wrapper`, :func:`pointer_adjust`, legacy Cython pointer helpers;
 - :func:`get_include`, :func:`get_cmake_module_path`, for downstream C++ / CUDA builds.
 
@@ -111,7 +112,7 @@ from .globals import get_backend, get_first_backend, has_backend, Globals
 
 from .pointeradjust import wrapper, pointer_adjust
 
-from .parallelbase import ParallelModuleBase
+from .parallelbase import BackendConsumer, ParallelModuleBase
 
 from .globals import Globals
 from .cutils import GBTCpuBackend, GBTCuda11xBackend, GBTCuda12xBackend, GBTCuda13xBackend
@@ -159,6 +160,7 @@ __all__ = [
     "get_first_backend",
     "get_file_manager",
     "has_backend",
+    "BackendConsumer",
     "ParallelModuleBase",
     "wrapper",
     "pointer_adjust",

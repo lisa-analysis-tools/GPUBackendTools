@@ -9,7 +9,7 @@
   (CuPy) and `jax`;
 - the `Backend` base classes with the availability checks (plugin module installed, CuPy
   usable, CUDA driver version, NVIDIA shared libraries);
-- `ParallelModuleBase`, the base of every class that picks its backend once, at
+- `BackendConsumer`, the base of every class that picks its backend once, at
   construction, with `force_backend=`;
 - a reference compute object, `gpubackendtools.interpolate.CubicSplineInterpolant` (batched
   not-a-knot cubic splines; LAPACKE fit on CPU, cuSPARSE on CUDA, scipy-fit + JAX

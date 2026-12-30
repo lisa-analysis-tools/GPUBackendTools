@@ -2,7 +2,7 @@
 
 Slots into :class:`gpubackendtools.cutils.GBTBackendMethods` so that
 :class:`gpubackendtools.interpolate.CubicSplineInterpolant` (and any
-downstream class subclassing :class:`GBTParallelModuleBase`) can pick
+downstream class subclassing :class:`GBTBackendConsumer`) can pick
 the JAX path via ``force_backend='jax'``.
 
 There is no compiled plugin module for this backend -- the

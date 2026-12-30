@@ -8,7 +8,7 @@ _Last mapped: e42f469 · 2026-07-10; statements re-verified against `src/gpuback
 
 `gpubackendtools` is a hybrid Python/C++/CUDA package (built with `scikit-build-core` + CMake)
 that provides (a) a generic **backend-selection framework** — abstract `Backend` classes, a
-`BackendsManager` registry, a `Globals()` singleton, and a `ParallelModuleBase` base class — that lets
+`BackendsManager` registry, a `Globals()` singleton, and a `BackendConsumer` base class — that lets
 any "compute object" pick CPU (NumPy), CUDA 11/12/13x (CuPy), or JAX at construction time and
 dispatch consistently thereafter; and (b) a **reference implementation** of that framework: a
 cubic-spline / interpolation kernel (`CubicSplineInterpolant` + native `Interpolate.{cu,hh}` +
@@ -21,8 +21,8 @@ backends. It also ships the C++ headers shared across LISA Analysis Tools (`cuda
 - `src/gpubackendtools/__init__.py` — registers the 4 GBT backends (`gbt_cpu`, `gbt_cuda{11,12,13}x`) + optional `gbt_jax`; exposes `get_include()` / `get_cmake_module_path()`.
 - `src/gpubackendtools/gpubackendtools.py` — `Backend`, `BackendMethods`, `CpuBackend`, `Cuda{11,12,13}xBackend`, `_CudaBackend`, `BackendsManager`, `BackendStatus*`. The abstract machinery.
 - `src/gpubackendtools/globals.py` — `Globals` singleton (config + logger + `BackendsManager`), `ConfigurationSetter`; module-level `get_backend`/`has_backend`/`get_first_backend`, `get_logger`/`get_config`/`get_config_setter`/`initialize`/`reset`. The module-level `add_backends` raises `AttributeError` (it calls a `Globals.add_backends` that does not exist; TODO-tagged): register with `Globals().backends_manager.add_backends(...)`.
-- `src/gpubackendtools/parallelbase.py` — `ParallelModuleBase` (generic) and `GBTParallelModuleBase` (prefixes `force_backend` with `"gbt_"`). The class downstream "compute object" classes subclass.
-- `src/gpubackendtools/interpolate.py` — `CubicSplineInterpolant`, the reference `ParallelModuleBase` subclass; user-facing spline wrapper around the native backend.
+- `src/gpubackendtools/parallelbase.py` — `BackendConsumer` (generic) and `GBTBackendConsumer` (prefixes `force_backend` with `"gbt_"`). The class downstream "compute object" classes subclass.
+- `src/gpubackendtools/interpolate.py` — `CubicSplineInterpolant`, the reference `BackendConsumer` subclass; user-facing spline wrapper around the native backend.
 - `src/gpubackendtools/pointeradjust.py` — `wrapper()`/`pointer_adjust` — legacy Cython pointer-marshalling helpers (numpy/cupy array → raw `size_t`).
 - `src/gpubackendtools/cutils/` — native sources: `Interpolate.{cu,hh}`, `InterpolateDevice.hh`, `gbt_binding.{cxx,hpp}` (nanobind), `cuda_complex.hpp`, `gbt_global.h`, `cmake_functions.cmake` (LAPACKE detection + the `apply_{cpu,gpu}_backend_common_options` helpers that downstream CMake also includes), `GPUBackendToolsConfig.cmake`, `CMakeLists.txt`; legacy `CubicSpline.cu` / `interp.pyx` (not built). Also `cutils/__init__.py` — concrete `GBTCpuBackend`/`GBTCuda{11,12,13}xBackend`, the `GBTBackend` mixin and the `GBTBackendMethods` dataclass.
 - `src/gpubackendtools/jax/` — `backend.py` (`GBTJaxBackend`), `cubic_spline.py` (scipy fit on the host + pure-JAX evaluation), gated on `import jax`.
@@ -55,12 +55,12 @@ Concrete GBT backends (src/gpubackendtools/cutils/__init__.py, jax/backend.py):
   GBTCuda13xBackend _name="gbt_cuda13x" _backend_name="gbt_backend_cuda13x" xp=cupy
   GBTJaxBackend     _name="gbt_jax"     _backend_name="gbt_backend_jax"     xp=jax.numpy (no compiled plugin — pure-Python)
 
-ParallelModuleBase  (src/gpubackendtools/parallelbase.py)
+BackendConsumer  (src/gpubackendtools/parallelbase.py)
   __init__(force_backend=None|str|Backend|(pkg,flavor))
   .backend -> Backend        .xp -> Backend.xp        .backend_name -> str
   .supported_backends()  [abstract; use CPU_ONLY/GPU_ONLY/GPU_RECOMMENDED/CPU_RECOMMENDED_WITH_GPU_SUPPORT]
   .build_with_same_backend(cls, args, kwargs)  /  .adapt_backend_kwargs(kwargs)
-GBTParallelModuleBase(ParallelModuleBase)   # prefixes "gbt_" onto any force_backend string not starting with it
+GBTBackendConsumer(BackendConsumer)   # prefixes "gbt_" onto any force_backend string not starting with it
 ```
 
 - **`Backend.name`** is the *registry key* (`"gbt_cpu"`, `"gbt_cuda12x"`, ...) — what
@@ -78,9 +78,9 @@ GBTParallelModuleBase(ParallelModuleBase)   # prefixes "gbt_" onto any force_bac
   registry keys only (`has_backend("gbt_cuda")` raises `ValueError`; its bare `"cuda"`/`"gpu"`
   special case recurses into unregistered bare names and raises `ValueError` too).
   `BackendsManager.get_backend` / `.has_backend` take exact keys.
-- `ParallelModuleBase(force_backend=...)` hands a string to `globals.get_backend`, so a bare
+- `BackendConsumer(force_backend=...)` hands a string to `globals.get_backend`, so a bare
   flavor (`"cpu"`) raises `ValueError` there; bare flavors work only through a subclass that
-  adds its package prefix (`GBTParallelModuleBase`, `LISAToolsParallelModule`,
+  adds its package prefix (`GBTBackendConsumer`, `LISAToolsParallelModule`,
   `GBGPUParallelModule`, `BBHxParallelModule`, `FewBackendConsumer`).
 - **Registry resets.** Every `BackendsManager.add_backends(...)` call rebuilds `_registry`
   from `_known_backends` (all packages), so instances loaded earlier are rebuilt on their next
@@ -90,7 +90,7 @@ GBTParallelModuleBase(ParallelModuleBase)   # prefixes "gbt_" onto any force_bac
   classes).
 
 **Cubic-spline interpolation** (the reference backend implementation):
-- `interpolate.py::CubicSplineInterpolant(GBTParallelModuleBase)` — builds `x/y/c1/c2/c3` flat
+- `interpolate.py::CubicSplineInterpolant(GBTBackendConsumer)` — builds `x/y/c1/c2/c3` flat
   arrays, dispatches spline *fit* to `self.backend.interpolate_wrap` (native) or a functional JAX
   path (`self.backend.name == "gbt_jax"` branch — C++ backends mutate buffers in place; JAX
   can't, so it returns coefficients instead), then evaluates splines in pure Python/NumPy/CuPy in
@@ -152,8 +152,8 @@ submodules: `gpubackendtools.gpubackendtools` for `Backend` / `BackendMethods` /
 - `get_cmake_module_path() -> str` — same directory, for `find_package(GPUBackendTools CONFIG)` →
   `GPUBackendTools::headers` interface target (via bundled `GPUBackendToolsConfig.cmake`); header-
   only, exports no compiled targets (every downstream recompiles its own TUs).
-- `ParallelModuleBase` — the base class downstream "compute object" classes subclass
-  (`GBTParallelModuleBase` is not re-exported: `gpubackendtools.parallelbase`).
+- `BackendConsumer` — the base class downstream "compute object" classes subclass
+  (`GBTBackendConsumer` is not re-exported: `gpubackendtools.parallelbase`).
 - `wrapper()` / `pointer_adjust` — legacy Cython pointer-marshalling helpers (the active
   native path is nanobind, not these). No live caller: `interpolate.py` imports `wrapper` but
   never calls it, LAT's `response/tdionfly.py` calls it only in branches that first raise
@@ -199,7 +199,7 @@ submodules: `gpubackendtools.gpubackendtools` for `Backend` / `BackendMethods` /
   neither of which is a meaningful "value" to duplicate). Committed 2026-07-07 (`bd6355c`,
   `e42f469`) — this is what lets `Backend` instances live safely inside settings trees that get
   `deepcopy`/`pickle`d (the LISA Analysis Tools–wide deepcopy/pickle-safety rule, see §7).
-- **The `xp` property pattern**: `ParallelModuleBase.xp` returns `self.backend.xp` — never cache
+- **The `xp` property pattern**: `BackendConsumer.xp` returns `self.backend.xp` — never cache
   `self.xp = cp`/`self._xp = ...` as a plain attribute (that reintroduces the unpicklable-module
   problem `Backend.__reduce__` was built to solve one layer up). `CubicSplineInterpolant.xp` is
   itself just `self.backend.xp`.
@@ -221,10 +221,10 @@ Every other LISA Analysis Tools repo depends on GBT. Verified via grep across si
 | FastEMRIWaveforms | `cutils/__init__.py`, `__init__.py`, `utils/utility.py`, `utils/baseclasses.py` | no `GBT_CUTILS` / `gpubackendtools` use in its CMake; **not declared in `pyproject.toml` dependencies** despite being imported (possible doc/packaging gap, not fixed here) |
 | Eryn | `paraensemble.py` | pulled in via `pyproject.toml` dependency (no native build) |
 
-Mechanism: (1) **Python** — every downstream `ParallelModuleBase`-style base class
+Mechanism: (1) **Python** — every downstream `BackendConsumer`-style base class
 (`lisatools.utils.parallelbase.LISAToolsParallelModule`, `gbgpu.parallelbase.GBGPUParallelModule`,
 `bbhx.utils.parallelbase.BBHxParallelModule`, `few.utils.baseclasses.FewBackendConsumer`)
-subclasses GBT's `ParallelModuleBase`, adds its package prefix to bare `force_backend`
+subclasses GBT's `BackendConsumer`, adds its package prefix to bare `force_backend`
 strings, and its package registers its own backends onto the *same*
 `Globals().backends_manager` singleton via `add_backends({"<pkg>_cpu": ..., ...})`. (2) **CMake** —
 the LAT, GBGPU and BBHx native builds locate GBT's `cutils/` directory (assigned to
@@ -296,7 +296,7 @@ importable `gbt_backend_<flavor>.interp` module (the LAT/GBGPU/BBHx loaders impo
 |---|---|
 | Understand backend selection / registry mechanics | `src/gpubackendtools/gpubackendtools.py` (`Backend`, `BackendsManager`) |
 | Understand the `Globals()` singleton / config / `get_backend` | `src/gpubackendtools/globals.py` |
-| Add a `ParallelModuleBase` subclass in a downstream package | `src/gpubackendtools/parallelbase.py` (copy the `GBTParallelModuleBase` pattern) |
+| Add a `BackendConsumer` subclass in a downstream package | `src/gpubackendtools/parallelbase.py` (copy the `GBTBackendConsumer` pattern) |
 | Add a new native (C++/CUDA) backend method | `cutils/Interpolate.{cu,hh}` (impl) → `cutils/gbt_binding.cxx`/`.hpp` (nanobind) → `cutils/__init__.py` (`GBTBackendMethods` field + wire into each `GBT*Backend`) |
 | Evaluate a spline from device code without linking GBT | `cutils/InterpolateDevice.hh` (`#include` it directly) |
 | Fix/extend spline fit-and-solve (LAPACKE / PCR) | `cutils/Interpolate.cu` + `cutils/Interpolate.hh` |

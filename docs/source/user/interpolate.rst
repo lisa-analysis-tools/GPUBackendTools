@@ -12,7 +12,7 @@ construction, and evaluates them with array code on the backend's ``xp``.
 - **Backends.** ``force_backend`` takes the bare flavors (``"cpu"``, ``"cuda11x"``,
   ``"cuda12x"``, ``"cuda13x"``, ``"jax"``) or the ``"cuda"`` / ``"gpu"`` aliases; ``"gbt_"``
   is prepended to a string that does not already start with it (see
-  :class:`~gpubackendtools.parallelbase.GBTParallelModuleBase`). The
+  :class:`~gpubackendtools.parallelbase.GBTBackendConsumer`). The
   default is the first available of ``gbt_cuda13x``, ``gbt_cuda12x``, ``gbt_cuda11x``,
   ``gbt_cpu``, ``gbt_jax``. The native fit solves the tridiagonal systems with LAPACKE
   ``dgtsv`` on CPU and cuSPARSE ``gtsv2StridedBatch`` on CUDA; on ``gbt_jax`` the fit runs on
