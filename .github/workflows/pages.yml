@@ -1,7 +1,12 @@
 name: Publish documentation to GitHub Pages
-#
 on:
+  release:
+    types: [published]
   push:
+    branches: ['**']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
 jobs:
   select:
     runs-on: ubuntu-latest
@@ -9,63 +14,77 @@ jobs:
       build: ${{ steps.select.outputs.build }}
       publish: ${{ steps.select.outputs.publish }}
       notebooks: ${{ steps.select.outputs.notebooks }}
+    permissions: {}
     steps:
       - name: initialize
         run: |
-          echo "GBTPAGE_BUILD=false" >> "$GITHUB_ENV"
-          echo "GBTPAGE_PUBLISH=false" >> "$GITHUB_ENV"
-          echo "GBTPAGE_NOTEBOOK=false" >> "$GITHUB_ENV"
+          {
+            echo "GBTPAGE_BUILD=false"
+            echo "GBTPAGE_PUBLISH=false"
+            echo "GBTPAGE_NOTEBOOK=false"
+          } >> "$GITHUB_ENV"
       - name: build on commit message
-        if: contains(github.event.head_commit.message, '[ci:build-pages]')
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ci:build-pages]')
         run: |
           echo "GBTPAGE_BUILD=true" >> "$GITHUB_ENV"
       - name: build on commit message
-        if: contains(github.event.head_commit.message, '[ci:publish-pages]')
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ci:publish-pages]')
         run: |
           echo "GBTPAGE_BUILD=true" >> "$GITHUB_ENV"
           echo "GBTPAGE_PUBLISH=true" >> "$GITHUB_ENV"
       - name: execute notebooks on request
-        if: contains(github.event.head_commit.message, '[doc:run-notebooks]')
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[doc:run-notebooks]')
         run: |
           echo "GBTPAGE_NOTEBOOK=true" >> "$GITHUB_ENV"
       - name: build and publish on tag 'v*'
-        if: startsWith(github.event.ref, 'refs/tags/v')
+        if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')
         run: |
-          echo "GBTPAGE_BUILD=true" >> "$GITHUB_ENV"
-          echo "GBTPAGE_PUBLISH=true" >> "$GITHUB_ENV"
-          echo "GBTPAGE_NOTEBOOK=true" >> "$GITHUB_ENV"
+          {
+            echo "GBTPAGE_BUILD=true"
+            echo "GBTPAGE_PUBLISH=true"
+            echo "GBTPAGE_NOTEBOOK=true"
+          } >> "$GITHUB_ENV"
       - name: output results
         id: select
         run: |
-          echo "build=$GBTPAGE_BUILD" >> $GITHUB_OUTPUT
-          echo "publish=$GBTPAGE_PUBLISH" >> $GITHUB_OUTPUT
-          echo "notebooks=$GBTPAGE_NOTEBOOK" >> $GITHUB_OUTPUT
+          {
+            echo "build=$GBTPAGE_BUILD"
+            echo "publish=$GBTPAGE_PUBLISH"
+            echo "notebooks=$GBTPAGE_NOTEBOOK"
+          } >> "$GITHUB_OUTPUT"
   build_doc:
     name: Build documentation
     runs-on: "ubuntu-24.04"
+    permissions:
+      contents: read
     needs:
       - select
     if: needs.select.outputs.build == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           fetch-tags: true
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Install pandoc
-        uses: ConorMacBride/install-package@v1
+        uses: ConorMacBride/install-package@3e7ad059e07782ee54fa35f827df52aae0626f30 # v1.1.0
         with:
           apt: pandoc
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          activate-environment: true
       # - name: Update version scheme
       #   run: |
       #     sed -i 's|version_scheme = "no-guess-dev"|version_scheme = "only-version"|g' pyproject.toml
       #     sed -i 's|local_scheme = "node-and-date"|local_scheme = "no-local-version"|g' pyproject.toml
       - name: Install bare package
         run: |
-          python -m pip install '.[doc, testing]' \
-            --config-settings=cmake.define.GBT_WITH_GPU=OFF
+          uv sync --locked --no-editable --extra doc --extra testing \
+            --config-setting=cmake.define.GBT_WITH_GPU=OFF
       # - name: Restore the cache
       #   uses: actions/cache/restore@v4
       #   id: restore_cache
@@ -91,7 +110,7 @@ jobs:
               --define nbsphinx_execute=never
       - name: Upload static files as artifact
         id: deployment
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs/build/html
   deploy:
@@ -109,4 +128,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
