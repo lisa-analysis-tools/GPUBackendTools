@@ -2,7 +2,7 @@
 
 Importing the package registers the ``gpubackendtools`` backends on the shared registry
 (``Globals().backends_manager``): ``gbt_cpu``, ``gbt_cuda11x``, ``gbt_cuda12x``,
-``gbt_cuda13x``, plus ``gbt_jax`` when JAX is importable. Registration is lazy: a backend is
+``gbt_cuda13x`` and ``gbt_jax``. Registration is lazy: a backend is
 built (and its plugin module imported) on its first lookup.
 
 Top-level names:
@@ -126,14 +126,15 @@ add_backends = {
     "gbt_cuda13x": GBTCuda13xBackend,
 }
 
-# Pure-JAX backend (subpackage gated on `import jax`). Optional --
-# users without JAX keep working with just the C++/CUDA backends.
-try:
-    from .jax import GBTJaxBackend as _GBTJaxBackend
-    if _GBTJaxBackend is not None:
-        add_backends["gbt_jax"] = _GBTJaxBackend
-except (ImportError, ModuleNotFoundError):
-    pass
+
+def _jax_backend():
+    """Make the JAX backend; JAX is imported here and not with the package."""
+    from .jax.backend import GBTJaxBackend
+
+    return GBTJaxBackend()
+
+
+add_backends["gbt_jax"] = _jax_backend
 
 Globals().backends_manager.add_backends(add_backends)
 

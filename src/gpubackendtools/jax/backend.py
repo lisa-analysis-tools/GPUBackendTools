@@ -16,8 +16,7 @@ config, for the whole process.
 """
 from __future__ import annotations
 
-from gpubackendtools.exceptions import MissingDependency
-from gpubackendtools.gpubackendtools import Backend
+from gpubackendtools.gpubackendtools import Backend, MissingDependencies
 
 from ..cutils import GBTBackend, GBTBackendMethods
 
@@ -26,14 +25,14 @@ def _check_jax():
     """Import JAX, enable ``jax_enable_x64`` globally, and return ``jax.numpy``.
 
     Raises:
-        TypeError: If JAX cannot be imported (the intended ``MissingDependency`` is built
-            with keyword arguments it does not accept).
+        MissingDependencies: If JAX cannot be imported. The registry then marks the backend as
+            unavailable.
     """
     try:
         import jax  # noqa: F401
         import jax.numpy as jnp
     except (ImportError, ModuleNotFoundError) as e:
-        raise MissingDependency(
+        raise MissingDependencies(
             "'jax' backend requires jax (with jaxlib)",
             pip_deps=["jax", "jaxlib"],
             conda_deps=["jax"],
@@ -82,7 +81,7 @@ def _jax_methods_loader() -> GBTBackendMethods:
 class GBTJaxBackend(Backend, GBTBackend):
     """JAX backend object plugged into ``Globals().backends_manager`` (key ``gbt_jax``).
 
-    Registered by ``import gpubackendtools`` when JAX is importable. Declares
+    Registered by ``import gpubackendtools``; JAX is imported when it is made. Declares
     ``Backend.Feature.NUMPY`` only, so ``uses_gpu`` is ``False`` even when JAX runs on a
     GPU. Construction loads the method table (enabling ``jax_enable_x64``).
 
