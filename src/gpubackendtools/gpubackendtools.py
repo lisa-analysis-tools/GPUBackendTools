@@ -243,8 +243,7 @@ class Backend:
     """List of Backend features used by a backend"""
 
     def __init__(self, name: str, methods: BackendMethods, features: Feature):
-        # TODO: is this okay?
-        # self.name = name
+        # ``name`` is not stored: the property ``self.name`` reads the class attribute.
         self.xp = methods.xp
         self.features = features
 
@@ -801,7 +800,7 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu11",
                     conda_pkg=None,
                 ),
-                # TODO: check this??
+                # Not preloaded; see docs/source/general/todos.rst
                 # _CudaBackend.NvidiaSoLib(
                 #     soname="libcufftw.so.11",
                 #     module_name="cufft",
@@ -902,7 +901,7 @@ class Cuda12xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu12",
                     conda_pkg=None,
                 ),
-                # TODO: check this
+                # Not preloaded; see docs/source/general/todos.rst
                 # _CudaBackend.NvidiaSoLib(
                 #     soname="libcufftw.so.12",
                 #     module_name="cufft",
@@ -1003,7 +1002,7 @@ class Cuda13xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu13",
                     conda_pkg=None,
                 ),
-                # TODO: check this
+                # Not preloaded; see docs/source/general/todos.rst
                 # _CudaBackend.NvidiaSoLib(
                 #     soname="libcufftw.so.13",
                 #     module_name="cufft",
@@ -1127,7 +1126,6 @@ class BackendsManager:
 
     def __init__(self, enabled_backends: typing.Optional[typing.Sequence[str]] = None):
         """Create an empty registry; ``enabled_backends`` is not used."""
-        # TODO: how do we handle this as we go to other packages.
         self._registry = {}
 
     def _initialize_backend(
@@ -1143,8 +1141,6 @@ class BackendsManager:
         Raises:
             BackendAccessException: If an enabled backend cannot be loaded.
         """
-        # TODO: how do we handle this as we go to other packages.
-
         self._registry = {
             name: BackendStatusUnloaded() for name in self._known_backends.keys()
         }
@@ -1257,7 +1253,8 @@ class BackendsManager:
             self._try_loading_backend(backend_name=backend_name), BackendStatusLoaded
         )
 
-    # TODO: need to figure this out!!!
+    # A bare flavor finds the backend of this package, not that of the package that asks;
+    # see docs/source/general/todos.rst
     def get_first_backend(self, backends: typing.Sequence[str]) -> Backend:
         """Get first available backend from a list or raise BackendAccessException if none is.
 
@@ -1360,7 +1357,6 @@ class BackendsManager:
         """
         for key, value in backends.items():
             self.add_backend(key, value)
-        # TODO: configuration added here?
         self._initialize_backend()
 
 

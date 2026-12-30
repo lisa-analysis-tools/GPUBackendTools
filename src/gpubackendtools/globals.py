@@ -39,7 +39,7 @@ from .utils.config import (
 )
 from .exceptions import GPUBACKENDTOOLSException
 
-from .gpubackendtools import BackendsManager
+from .gpubackendtools import Backend, BackendsManager
 
 
 class Singleton(type):
@@ -167,7 +167,8 @@ class ConfigurationSetter:
         """
         return self._convert_and_set("log_level", level)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
+    # The eight setters for files (this one and those after set_log_format) raise a
+    # KeyError: their options do not exist. See docs/source/general/todos.rst
     def set_storage_path(self, path: os.PathLike) -> ConfigurationSetter:
         """Modify the storage path"""
         return self._convert_and_set("file_storage_path", path)
@@ -183,37 +184,30 @@ class ConfigurationSetter:
         """
         return self._convert_and_set("log_format", format)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
     def set_file_registry_path(self, registry_path: os.PathLike) -> ConfigurationSetter:
         """Set the file registry to use"""
         return self._convert_and_set("file_registry_path", registry_path)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
     def set_file_download_path(self, path: os.PathLike) -> ConfigurationSetter:
         """Set the download path"""
         return self._convert_and_set("file_download_path", path)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
     def enable_file_download(self) -> ConfigurationSetter:
         """Authorize the file manager to download missing files"""
         return self._convert_and_set("file_allow_download", True)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
     def disable_file_download(self) -> ConfigurationSetter:
         """Forbid the file manager to download missing files"""
         return self._convert_and_set("file_allow_download", False)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
     def set_file_integrity_check(self, when: str) -> ConfigurationSetter:
         """Define when integrity checks should be performed (never, once, always)"""
         return self._convert_and_set("file_integrity_check", when)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
     def disable_file_tags(self, *tags: str) -> ConfigurationSetter:
         """Disable files associated to given tags"""
         return self._convert_and_set("file_disabled_tags", tags)
 
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
     def add_file_extra_paths(
         self, *paths: typing.List[os.PathLike]
     ) -> ConfigurationSetter:
@@ -684,7 +678,6 @@ def get_first_backend(backend_names: typing.Sequence[str]) -> Backend:
     return Globals().backends_manager.get_first_backend(backend_names)
 
 
-# TODO check: keep/remove/document -- no callers; raises after import (globals already initialized)
 def initialize(*cli_args):
     """Initialize GPUBACKENDTOOLS configuration, logger and backend manager with CLI arguments.
 
