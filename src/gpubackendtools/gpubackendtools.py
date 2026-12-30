@@ -390,22 +390,6 @@ class Backend:
             return self.name
 
 
-# TODO check: keep/remove/document -- no callers; references undefined GPUBACKENDTOOLSBackendMethods
-class GPUBACKENDTOOLSBackend:
-    get_ll: typing.Callable[(...), None]
-    fill_global: typing.Callable[(...), None]
-
-    def __init__(self, gpubackendtools_backend_methods):
-        # set direct gpubackendtools methods
-        # pass rest to general backend
-        assert isinstance(
-            gpubackendtools_backend_methods, GPUBACKENDTOOLSBackendMethods
-        )
-
-        self.get_ll = gpubackendtools_backend_methods.get_ll
-        self.fill_global = gpubackendtools_backend_methods.fill_global
-
-
 class CpuBackend(Backend, abc.ABC):
     """Abstract base of every CPU (NumPy) backend.
 
@@ -1384,13 +1368,6 @@ class BackendsManager:
             self.add_backend(key, value)
         # TODO: configuration added here?
         self._initialize_backend()
-
-
-# TODO check: keep/remove/document -- no callers in GBT or any downstream package
-@dataclasses.dataclass
-class GpuBackendToolConsumer:
-    name: str = None
-    compiled_backends: typing.Dict[str, Backend] = None
 
 
 __all__ = ["BackendsManager", "BackendAccessException"]

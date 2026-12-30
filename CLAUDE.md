@@ -96,7 +96,6 @@ User-facing classes inherit from `BackendConsumer` (`parallelbase.py`), which ex
 - `gbt_binding.cxx` / `gbt_binding.hpp` — **nanobind** module (`NB_MODULE`) exposing the C++/CUDA functions to Python (one shared binding source for both CPU and GPU builds; the produced extension is `gbt_backend_<flavor>.interp`). Migrated from pybind11 at Phase 3M (2026-06-04); the bespoke `pybind11_cuda_array_interface.hpp` CUDA-array caster was retired in the same migration — nanobind's `nb::ndarray<T, nb::device::cuda>` covers that case natively.
 - `cuda_complex.hpp` — host/device-portable complex type. **Single copy shared across LISA Analysis Tools**; the LAT, GBGPU and BBHx local duplicates were deleted (LAT at Phase 2d); FEW keeps its own diverged copy.
 - **`GPUBackendToolsConfig.cmake`** (Phase 1) — forward-compat CMake config for downstream `find_package(GPUBackendTools CONFIG REQUIRED)` → `GPUBackendTools::headers` interface target.
-- `CubicSpline.cu`, `interp.pyx` — legacy Cython artifacts (not built by CMake). The active path is the nanobind module produced from `gbt_binding.cxx`. Cython sources are excluded from wheels (`wheel.exclude` in `pyproject.toml`).
 - `cmake_functions.cmake` — `apply_cpu_backend_common_options` / `apply_gpu_backend_common_options` helpers and `get_lapacke()` LAPACKE detector.
 
 ## Downstream consumption (Phase 1)
@@ -111,20 +110,20 @@ reference GBT. GBT exposes the directory two ways:
 
 - `__init__.py` — registers the four `GBT*Backend` classes (plus `gbt_jax` when JAX imports) on `Globals().backends_manager` at import. Its `__all__` lists `get_logger` / `get_config` / `get_config_setter` / `get_file_manager`, which the package namespace does not define, so `from gpubackendtools import *` raises `AttributeError`.
 - `gpubackendtools.py` — `Backend`, `BackendMethods`, `BackendsManager`, all the CUDA-version-checking and `nvidia-*` dynlib-loading logic, plus `BackendStatus*` records.
-- `globals.py` — `Globals` singleton, `Configuration` plumbing, and the `get_backend` / `has_backend` / `get_first_backend` / `initialize` / `reset` module-level API. Its module-level `add_backends` raises `AttributeError` (it calls a `Globals.add_backends` that does not exist); register with `Globals().backends_manager.add_backends(...)`.
+- `globals.py` — `Globals` singleton, `Configuration` plumbing, and the `get_backend` / `has_backend` / `get_first_backend` / `initialize` / `reset` module-level API. Register backends with `Globals().backends_manager.add_backends(...)`.
 - `parallelbase.py` — `BackendConsumer` (the base class downstream "compute object" classes inherit from) and `GBTBackendConsumer` (the GBT-flavored namespace variant).
 - `interpolate.py` — `CubicSplineInterpolant`, the reference user-facing class wrapping the native `interpolate_wrap` / `CubicSplineWrap` / `CubicSpline` exposed via `GBTBackendMethods`.
-- `pointeradjust.py` — `wrapper(...)` and `pointer_adjust` decorator: convert NumPy/CuPy arrays and Cython-class objects to raw `size_t` pointers for legacy Cython entry points. No live caller: `interpolate.py` imports `wrapper` but never calls it, and the legacy `cutils/interp.pyx` that uses it is not built.
+- `pointeradjust.py` — `wrapper(...)` and `pointer_adjust` decorator: convert NumPy/CuPy arrays and Cython-class objects to raw `size_t` pointers for legacy Cython entry points. No live caller: `interpolate.py` imports `wrapper` but never calls it.
 - `cutils/__init__.py` — concrete `GBTCpuBackend` / `GBTCuda11xBackend` / `GBTCuda12xBackend` / `GBTCuda13xBackend`, the `GBTBackend` mixin and the `GBTBackendMethods` dataclass.
 - `jax/` — the JAX backend: `GBTJaxBackend` (`_name = "gbt_jax"`, `backend.py`), with a scipy spline fit on the host and pure-JAX evaluation (`cubic_spline.py`). No compiled plugin module — gated on `import jax` only, subclasses `Backend` directly (skips the native-module-installed check). Declares only `Feature.NUMPY` (`uses_gpu` is `False`) and its first load turns on `jax_enable_x64` process-wide. Selected with `get_backend("gbt_jax")` or `force_backend="jax"` on a `GBTBackendConsumer` subclass. Documented in the docstrings and on the Sphinx API pages.
 - `exceptions.py` — `GPUBACKENDTOOLSException` root, `BackendUnavailableException`, `BackendNotInstalled`, `CudaException`, `CuPyException`, `MissingDependency`; re-exports `ExceptionGroup`. `gpubackendtools.py` defines its OWN `BackendUnavailableException` / `BackendNotInstalled` plus `MissingDependencies` / `MissingDriver` / `SoftwareException` / `MissingHardware` / `BackendAccessException`. The registry catches only the `gpubackendtools.gpubackendtools` classes, so a loader must raise those (the in-tree `cutils` loaders raise the `.exceptions` one, which escapes the lookups).
-- `utils/` — `config.py` (Configuration / ConfigConsumer / `detect_cfg_file` for CLI/env/file-based config, prefix `GPUBACKENDTOOLS_`); `citation.py`, `citations.py` and `utility.py` have no importer (TODO-tagged), and `citations.py` cannot be imported (it imports a missing `gpubackendtools.utils.exceptions`).
+- `utils/` — `config.py` (Configuration / ConfigConsumer / `detect_cfg_file` for CLI/env/file-based config, prefix `GPUBACKENDTOOLS_`).
 
 ## Key External Dependencies
 
 - `nanobind` (pinned exactly, `==2.12.0` — a LISA Analysis Tools–wide constraint for cross-wheel type-sharing ABI compatibility), `cython`, `numpy`, `scikit-build-core` — build-time.
 - `nvidia-ml-py` (`pynvml`) — runtime CUDA driver-version detection in `_CudaBackend._get_cuda_version`.
-- `pydantic`, `jsonschema`, `pyyaml` — declared dependencies, imported only by the dead `utils/citations.py` (the file/registry layer they were declared for is gone). `platformdirs` is used by `utils/config.py::detect_cfg_file`.
+- `pydantic`, `jsonschema`, `pyyaml`, `requests`, `rich`, `tqdm`, `wrapt` — declared dependencies that nothing here imports (the file/registry layer they were declared for is gone). `platformdirs` is used by `utils/config.py::detect_cfg_file`.
 - `cupy` is **not** declared in `dependencies` — it must be installed separately matching the chosen CUDA backend (`cupy-cuda12x` etc.). The CUDA backend constructors raise `MissingDependencies` listing the right `cupy-cudaXXx` and `nvidia-*-cuXX` pip packages when something is missing.
 - `lapacke` (and `gfortran`) — system requirement for the CPU backend, fetched and built if not found (controlled by `GBT_LAPACKE_FETCH`).
 

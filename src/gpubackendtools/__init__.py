@@ -117,8 +117,7 @@ from .parallelbase import BackendConsumer, ParallelModuleBase
 from .globals import Globals
 from .cutils import GBTCpuBackend, GBTCuda11xBackend, GBTCuda12xBackend, GBTCuda13xBackend
 
-# Registry key -> backend class for the gbt_* backends (a dict, not the
-# gpubackendtools.globals.add_backends function); published below.
+# Registry key -> backend class for the gbt_* backends; published below.
 add_backends = {
     "gbt_cpu": GBTCpuBackend,
     "gbt_cuda11x": GBTCuda11xBackend,

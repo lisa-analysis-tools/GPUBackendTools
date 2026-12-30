@@ -588,17 +588,6 @@ def get_config() -> Configuration:
     return Globals().config
 
 
-# TODO check: keep/remove/document -- AttributeError (Globals has no add_backends); no callers
-def add_backends(available_backends: typing.Dict[str, Backend]):
-    """
-    Add a backend to the singleton instance.
-
-    Currently raises ``AttributeError``: :class:`Globals` has no ``add_backends`` method.
-    Use ``Globals().backends_manager.add_backends(...)``.
-    """
-    Globals().add_backends(available_backends=available_backends)
-
-
 def get_backend(backend_name: str) -> Backend:
     """
     Get a backend by its name.
