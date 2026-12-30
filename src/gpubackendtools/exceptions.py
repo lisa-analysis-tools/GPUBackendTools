@@ -61,3 +61,15 @@ class MissingDependency(GPUBACKENDTOOLSException):
     """
 
     pass
+
+
+class ConfigurationException(GPUBACKENDTOOLSException):
+    """Base class for errors in the configuration options."""
+
+
+class ConfigurationMissing(ConfigurationException):
+    """Exception raised when a configuration entry has no value."""
+
+
+class ConfigurationValidationError(ConfigurationException):
+    """Exception raised when a configuration entry has an invalid value."""

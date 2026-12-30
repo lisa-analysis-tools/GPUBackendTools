@@ -294,7 +294,12 @@ class GBTCuda13xBackend(Cuda13xBackend, GBTBackend):
             xp=cupy,
         )
 
-"""List of existing backends, per default order of preference."""
-# TODO: __all__ ?
 
-
+__all__ = [
+    "GBTBackendMethods",
+    "GBTBackend",
+    "GBTCpuBackend",
+    "GBTCuda11xBackend",
+    "GBTCuda12xBackend",
+    "GBTCuda13xBackend",
+]

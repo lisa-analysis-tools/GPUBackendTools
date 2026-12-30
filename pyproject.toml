@@ -110,7 +110,6 @@ sdist.include = [
   "#src/gpubackendtools_backend_cuda12x/git_version.py",
   "#src/gpubackendtools_backend_cuda13x/git_version.py",
   "tests/",
-  #"src/gpubackendtools/cutils/CubicSpline.cu",
   "src/gpubackendtools/cutils/Interpolate.cu",
   "src/gpubackendtools/cutils/Interpolate.hh",
   "src/gpubackendtools/cutils/InterpolateDevice.hh",

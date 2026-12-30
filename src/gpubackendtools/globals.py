@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
-import os
 import typing
 
 from .utils.config import (
@@ -39,7 +38,7 @@ from .utils.config import (
 )
 from .exceptions import GPUBACKENDTOOLSException
 
-from .gpubackendtools import BackendsManager
+from .gpubackendtools import Backend, BackendsManager
 
 
 class Singleton(type):
@@ -100,8 +99,7 @@ class ConfigurationSetter:
 
     Only the labels present in
     :meth:`~gpubackendtools.utils.config.Configuration.config_entries` work:
-    ``enabled_backends``, ``log_level`` and ``log_format``. The ``file_*`` setters raise
-    ``KeyError`` because those entries are commented out.
+    ``enabled_backends``, ``log_level`` and ``log_format``.
 
     Args:
         finalizer: Called with :meth:`get_args` by :meth:`finalize`. Default ``None``
@@ -147,9 +145,8 @@ class ConfigurationSetter:
             ConfigurationSetter: ``self``.
 
         Warning:
-            The value is not effective: validating it at :meth:`finalize` references the
-            undefined name ``KNOWN_BACKENDS`` (``NameError``), and
-            :class:`~gpubackendtools.gpubackendtools.BackendsManager` ignores
+            :meth:`finalize` refuses the value:
+            :class:`~gpubackendtools.gpubackendtools.BackendsManager` does not use
             ``enabled_backends``.
         """
         return self._convert_and_set("enabled_backends", backends)
@@ -164,16 +161,9 @@ class ConfigurationSetter:
             ConfigurationSetter: ``self``.
 
         Raises:
-            AttributeError: For an unknown level name: the intended
-                ``exceptions.ConfigurationValidationError`` is not defined in
-                :mod:`gpubackendtools.exceptions`.
+            ConfigurationValidationError: For an unknown level name.
         """
         return self._convert_and_set("log_level", level)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def set_storage_path(self, path: os.PathLike) -> ConfigurationSetter:
-        """Modify the storage path"""
-        return self._convert_and_set("file_storage_path", path)
 
     def set_log_format(self, format: str) -> ConfigurationSetter:
         """Change the log format.
@@ -185,43 +175,6 @@ class ConfigurationSetter:
             ConfigurationSetter: ``self``.
         """
         return self._convert_and_set("log_format", format)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def set_file_registry_path(self, registry_path: os.PathLike) -> ConfigurationSetter:
-        """Set the file registry to use"""
-        return self._convert_and_set("file_registry_path", registry_path)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def set_file_download_path(self, path: os.PathLike) -> ConfigurationSetter:
-        """Set the download path"""
-        return self._convert_and_set("file_download_path", path)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def enable_file_download(self) -> ConfigurationSetter:
-        """Authorize the file manager to download missing files"""
-        return self._convert_and_set("file_allow_download", True)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def disable_file_download(self) -> ConfigurationSetter:
-        """Forbid the file manager to download missing files"""
-        return self._convert_and_set("file_allow_download", False)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def set_file_integrity_check(self, when: str) -> ConfigurationSetter:
-        """Define when integrity checks should be performed (never, once, always)"""
-        return self._convert_and_set("file_integrity_check", when)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def disable_file_tags(self, *tags: str) -> ConfigurationSetter:
-        """Disable files associated to given tags"""
-        return self._convert_and_set("file_disabled_tags", tags)
-
-    # TODO check: keep/remove/document -- KeyError: file_* config entry commented out; no callers
-    def add_file_extra_paths(
-        self, *paths: typing.List[os.PathLike]
-    ) -> ConfigurationSetter:
-        """Add supplementary research paths to file manager"""
-        return self._convert_and_set("file_extra_paths", paths)
 
     def _convert_and_set(self, label: str, value: typing.Any) -> ConfigurationSetter:
         """Convert ``value`` with the entry's converter and store it under ``label``.
@@ -588,17 +541,6 @@ def get_config() -> Configuration:
     return Globals().config
 
 
-# TODO check: keep/remove/document -- AttributeError (Globals has no add_backends); no callers
-def add_backends(available_backends: typing.Dict[str, Backend]):
-    """
-    Add a backend to the singleton instance.
-
-    Currently raises ``AttributeError``: :class:`Globals` has no ``add_backends`` method.
-    Use ``Globals().backends_manager.add_backends(...)``.
-    """
-    Globals().add_backends(available_backends=available_backends)
-
-
 def get_backend(backend_name: str) -> Backend:
     """
     Get a backend by its name.
@@ -647,30 +589,28 @@ def has_backend(backend_name: str) -> bool:
     """
     Test if a backend is available.
 
-    Loads the backend on first call. ``backend_name`` must be a full registry name
-    (``"gbt_cuda12x"``); unlike :func:`get_backend`, prefixed ``"<pkg>_cuda"`` /
-    ``"<pkg>_gpu"`` aliases are not resolved and raise ``ValueError``.
+    Loads the backend on first call. ``backend_name`` is a full registry name
+    (``"gbt_cuda12x"``) or, as in :func:`get_backend`, one of the aliases ``"<pkg>_cuda"``
+    and ``"<pkg>_gpu"``, which ask for any CUDA backend of that package.
 
     Args:
-        backend_name: Full registry name.
+        backend_name: Full registry name or alias.
 
     Returns:
         bool: ``True`` if the backend loaded, ``False`` if it is disabled or unavailable.
 
     Raises:
-        ValueError: If ``backend_name`` is not a registry name.
-
-    Warning:
-        The bare ``"cuda"`` and ``"gpu"`` names are special-cased, but they recurse into
-        the bare names ``"cuda11x"`` / ``"cuda12x"`` / ``"cuda13x"``, which are not
-        registry names, so they raise ``ValueError`` too. Probe each flavor explicitly,
-        e.g. ``any(has_backend(f"gbt_{f}") for f in ("cuda13x", "cuda12x", "cuda11x"))``.
+        ValueError: If ``backend_name`` is not a registry name or alias. A bare flavor
+            (``"cpu"``, ``"cuda"``) is neither.
     """
-    if backend_name == "cuda":
-        return has_backend("cuda11x") or has_backend("cuda12x") or has_backend("cuda13x")
-    if backend_name == "gpu":
-        return has_backend("cuda")
-    return Globals().backends_manager.has_backend(backend_name=backend_name)
+    manager = Globals().backends_manager
+    package, _, flavor = backend_name.partition("_")
+    if flavor in ("cuda", "gpu"):
+        names = [f"{package}_{cuda}" for cuda in ("cuda13x", "cuda12x", "cuda11x")]
+        names = [name for name in names if name in manager.backend_list]
+        if names:
+            return any(manager.has_backend(name) for name in names)
+    return manager.has_backend(backend_name=backend_name)
 
 
 def get_first_backend(backend_names: typing.Sequence[str]) -> Backend:
@@ -700,7 +640,6 @@ def get_first_backend(backend_names: typing.Sequence[str]) -> Backend:
     return Globals().backends_manager.get_first_backend(backend_names)
 
 
-# TODO check: keep/remove/document -- no callers; raises after import (globals already initialized)
 def initialize(*cli_args):
     """Initialize GPUBACKENDTOOLS configuration, logger and backend manager with CLI arguments.
 

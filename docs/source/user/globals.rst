@@ -41,10 +41,9 @@ and the INI file are the ways to configure a normal session:
 .. warning::
 
    ``enabled_backends`` (``GPUBACKENDTOOLS_ENABLED_BACKENDS``, INI key ``enabled-backends``)
-   has no effect on the registry, and a non-empty value fails validation with ``NameError``
-   (at import, for the environment variable and the INI key; even an empty environment
-   variable counts as non-empty). An unknown ``log_level`` name currently fails with
-   ``AttributeError`` instead of a configuration error.
+   has no effect on the registry. A value is refused with a
+   :class:`~gpubackendtools.exceptions.ConfigurationValidationError` (at import, for the
+   environment variable and the INI key), and so is an unknown ``log_level`` name.
 
 To re-initialize with other values, reset the globals through a setter and re-publish the
 registered backend classes, since the reset leaves the registry empty:
@@ -66,9 +65,6 @@ Objects built before a reset hold backend names that resolve again only after th
 
 .. autoclass:: gpubackendtools.globals.ConfigurationSetter
     :members:
-    :exclude-members: set_storage_path, set_file_registry_path, set_file_download_path,
-        enable_file_download, disable_file_download, set_file_integrity_check,
-        disable_file_tags, add_file_extra_paths
 
 .. autofunction:: gpubackendtools.globals.get_logger
 

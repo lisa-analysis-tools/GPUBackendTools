@@ -108,17 +108,23 @@ def get_cmake_module_path() -> str:
 
 
 from . import cutils, utils
-from .globals import get_backend, get_first_backend, has_backend, Globals
+from .globals import (
+    Globals,
+    get_backend,
+    get_config,
+    get_config_setter,
+    get_first_backend,
+    get_logger,
+    has_backend,
+)
 
 from .pointeradjust import wrapper, pointer_adjust
 
 from .parallelbase import BackendConsumer, ParallelModuleBase
 
-from .globals import Globals
 from .cutils import GBTCpuBackend, GBTCuda11xBackend, GBTCuda12xBackend, GBTCuda13xBackend
 
-# Registry key -> backend class for the gbt_* backends (a dict, not the
-# gpubackendtools.globals.add_backends function); published below.
+# Registry key -> backend class for the gbt_* backends; published below.
 add_backends = {
     "gbt_cpu": GBTCpuBackend,
     "gbt_cuda11x": GBTCuda11xBackend,
@@ -139,8 +145,6 @@ add_backends["gbt_jax"] = _jax_backend
 Globals().backends_manager.add_backends(add_backends)
 
 
-# NOTE: get_logger, get_config, get_config_setter and get_file_manager are listed but not
-# imported here, so ``from gpubackendtools import *`` raises AttributeError.
 __all__ = [
     "__version__",
     "__version_tuple__",
@@ -159,7 +163,6 @@ __all__ = [
     "get_config_setter",
     "get_backend",
     "get_first_backend",
-    "get_file_manager",
     "has_backend",
     "BackendConsumer",
     "ParallelModuleBase",
