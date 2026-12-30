@@ -28,7 +28,7 @@ its flat coefficient arrays to native code (:attr:`CubicSplineInterpolant.contai
 import numpy as np
 
 import warnings
-from .parallelbase import GBTParallelModuleBase
+from .parallelbase import GBTBackendConsumer
 from .pointeradjust import wrapper
 
 
@@ -84,7 +84,7 @@ CUBIC_SPLINE_LOG10_SPACING = 2
 CUBIC_SPLINE_GENERAL_SPACING = 3 
 
 
-class CubicSplineInterpolant(GBTParallelModuleBase):
+class CubicSplineInterpolant(GBTBackendConsumer):
     r"""GPU-accelerated Multiple Cubic Splines.
 
     This class produces multiple cubic splines. The cubic splines are produced
@@ -131,7 +131,7 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
             ``"cuda11x"``, ``"cuda12x"``, ``"cuda13x"``, ``"jax"``, or the aliases
             ``"cuda"`` / ``"gpu"`` (first available CUDA flavor); ``"gbt_"`` is
             prepended unless the string already starts with it (see
-            :class:`~gpubackendtools.parallelbase.GBTParallelModuleBase`).
+            :class:`~gpubackendtools.parallelbase.GBTBackendConsumer`).
             Chooses the compute backend at construction. (Default: ``None`` -- first
             available of ``gbt_cuda13x``, ``gbt_cuda12x``, ``gbt_cuda11x``,
             ``gbt_cpu``, ``gbt_jax``.)

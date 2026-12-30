@@ -259,7 +259,7 @@ class Backend:
         # a second "view" of the same kernels with no semantic value.
         # Return self so deepcopy of any settings tree that transitively
         # holds a Backend (DataResidualArray.force_backend, DomainSettings
-        # .force_backend, ParallelModuleBase subclasses, ...) completes
+        # .force_backend, BackendConsumer subclasses, ...) completes
         # without TypeError.
         return self
 
@@ -289,7 +289,7 @@ class Backend:
         #     backend (importing the owning package first if needed).
         #
         # NB: the registry key is self.name (the same contract
-        # ParallelModuleBase relies on: get_backend(backend.name) returns
+        # BackendConsumer relies on: get_backend(backend.name) returns
         # this instance) — NOT self.backend_name, which holds the
         # plugin-MODULE name ("lisatools_backend_cpu" vs registry key
         # "lisatools_cpu").
@@ -381,7 +381,7 @@ class Backend:
         For example ``"cuda12x"`` for ``"lisatools_cuda12x"`` and ``"cpu"`` for
         ``"gbt_cpu"``; the whole name if it has no ``_``. Passing it as ``force_backend`` to
         a package class that prefixes bare names (e.g.
-        :class:`~gpubackendtools.parallelbase.GBTParallelModuleBase`) selects the same device
+        :class:`~gpubackendtools.parallelbase.GBTBackendConsumer`) selects the same device
         in that package.
         """
         if "_" in self.name:
@@ -1289,7 +1289,7 @@ class BackendsManager:
         ``gpubackendtools`` registers ``gbt_*`` at import, a bare ``"cpu"`` therefore
         resolves to ``"gbt_cpu"``, not to the calling package's backend. Packages that
         want their own backends pass prefixed names (see
-        :meth:`gpubackendtools.parallelbase.ParallelModuleBase.supported_backends`).
+        :meth:`gpubackendtools.parallelbase.BackendConsumer.supported_backends`).
 
         Args:
             backends: Candidate names in order of preference; must not be empty.

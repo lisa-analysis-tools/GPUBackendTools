@@ -109,8 +109,8 @@ same pattern.
 4. **Registration.** At package import, call
    ``Globals().backends_manager.add_backends({"mypkg_cpu": MyPkgCpuBackend, ...})``.
 5. **Compute objects.** Derive the package's base class from
-   :class:`~gpubackendtools.parallelbase.ParallelModuleBase`, prefix bare ``force_backend``
-   strings with ``"mypkg_"`` (copy :class:`~gpubackendtools.parallelbase.GBTParallelModuleBase`
+   :class:`~gpubackendtools.parallelbase.BackendConsumer`, prefix bare ``force_backend``
+   strings with ``"mypkg_"`` (copy :class:`~gpubackendtools.parallelbase.GBTBackendConsumer`
    with your own ``_BACKEND_PREFIX``), and return prefixed names from ``supported_backends``.
 
 .. code-block:: python

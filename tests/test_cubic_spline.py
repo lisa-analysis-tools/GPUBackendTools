@@ -153,3 +153,81 @@ class SingleSplineFitTest(unittest.TestCase):
         from gpubackendtools import get_backend
         backend = get_backend("gbt_gpu")
         self._run_fit_and_compare(backend.fit_cubic_spline_pcr, cp)
+
+
+class BatchedUniformSplineFitTest(unittest.TestCase):
+    """Test the batched uniform-grid solver gbt_fit_uniform_cubic_splines on CPU and GPU."""
+
+    @staticmethod
+    def _to_np(arr):
+        return arr.get() if hasattr(arr, "get") else np.asarray(arr)
+
+    def _run_batch(self, backend_name, xp):
+        from gpubackendtools import get_backend
+
+        backend = get_backend("gbt_" + backend_name)
+        rng = np.random.default_rng(202)
+        cases = [(4, 3), (3, 4), (1, 32), (6, 64), (15, 32), (40, 128), (8, 512)]
+        for M_spl, n in cases:
+            with self.subTest(backend=backend_name, M_spl=M_spl, n=n):
+                h = 0.075
+                x_1d = np.arange(n, dtype=np.float64) * h
+                freqs = rng.uniform(0.5, 3.0, size=(M_spl, 1))
+                phases = rng.uniform(0.0, 2.0 * np.pi, size=(M_spl, 1))
+                y_np = np.ascontiguousarray(np.sin(freqs * x_1d[None, :] + phases))
+
+                y_dev = xp.asarray(y_np.ravel())
+                c1 = xp.zeros_like(y_dev)
+                c2 = xp.zeros_like(y_dev)
+                c3 = xp.zeros_like(y_dev)
+                backend.fit_uniform_cubic_splines(y_dev, c1, c2, c3, M_spl, n, h)
+
+                c1_h = self._to_np(c1).reshape(M_spl, n)
+                c2_h = self._to_np(c2).reshape(M_spl, n)
+                c3_h = self._to_np(c3).reshape(M_spl, n)
+
+                xq = np.linspace(0.0, x_1d[-1], 400)
+                idx = np.clip(np.searchsorted(x_1d, xq, side="right") - 1, 0, n - 2)
+                dx = xq - x_1d[idx]
+                for s in range(M_spl):
+                    sp = CubicSpline_scipy(x_1d, y_np[s])
+                    got = y_np[s, idx] + dx * (c1_h[s, idx] + dx * (c2_h[s, idx] + dx * c3_h[s, idx]))
+                    np.testing.assert_allclose(got, sp(xq), rtol=1e-12, atol=1e-12)
+                    self.assertEqual(c1_h[s, -1], 0.0)
+                    self.assertEqual(c2_h[s, -1], 0.0)
+                    self.assertEqual(c3_h[s, -1], 0.0)
+
+    def test_uniform_batch_cpu(self):
+        self._run_batch("cpu", np)
+
+    def test_uniform_batch_too_short(self):
+        from gpubackendtools import get_backend
+
+        y, c1, c2, c3 = (np.zeros(4) for _ in range(4))
+        with self.assertRaises(ValueError):
+            get_backend("gbt_cpu").fit_uniform_cubic_splines(y, c1, c2, c3, 2, 2, 0.1)
+
+    @unittest.skipUnless(gpu_available, "GPU not available")
+    def test_uniform_batch_gpu(self):
+        self._run_batch("gpu", cp)
+
+    @unittest.skipUnless(gpu_available, "GPU not available")
+    def test_uniform_batch_cpu_gpu_parity(self):
+        from gpubackendtools import get_backend
+
+        be_cpu = get_backend("gbt_cpu")
+        be_gpu = get_backend("gbt_gpu")
+        rng = np.random.default_rng(7)
+        M_spl, n, h = 15, 64, 0.1
+        y_np = np.ascontiguousarray(rng.normal(size=(M_spl, n)))
+
+        c1_c, c2_c, c3_c = (np.zeros(M_spl * n, dtype=np.float64) for _ in range(3))
+        be_cpu.fit_uniform_cubic_splines(y_np.ravel(), c1_c, c2_c, c3_c, M_spl, n, h)
+
+        y_g = cp.asarray(y_np.ravel())
+        c1_g, c2_g, c3_g = (cp.zeros_like(y_g) for _ in range(3))
+        be_gpu.fit_uniform_cubic_splines(y_g, c1_g, c2_g, c3_g, M_spl, n, h)
+
+        np.testing.assert_allclose(c1_g.get(), c1_c, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(c2_g.get(), c2_c, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(c3_g.get(), c3_c, rtol=1e-12, atol=1e-12)

@@ -85,6 +85,23 @@ void fit_cubic_spline_pcr_wrap(array_type<double> x, array_type<double> y,
 #endif
 
 
+void fit_uniform_cubic_splines_wrap(
+    array_type<double> y_flat,
+    array_type<double> c1_flat,
+    array_type<double> c2_flat,
+    array_type<double> c3_flat,
+    int M_spl, int n, double h)
+{
+    fit_uniform_cubic_splines_run(
+        M_spl, n, h,
+        CubicSplineWrap::return_pointer_and_check_length(y_flat,  "y_flat",  n, M_spl),
+        CubicSplineWrap::return_pointer_and_check_length(c1_flat, "c1_flat", n, M_spl),
+        CubicSplineWrap::return_pointer_and_check_length(c2_flat, "c2_flat", n, M_spl),
+        CubicSplineWrap::return_pointer_and_check_length(c3_flat, "c3_flat", n, M_spl)
+    );
+}
+
+
 std::string get_module_path_gbt() {
     // Acquire the GIL if it's not already held (safe to call multiple times)
     nb::gil_scoped_acquire acquire;
@@ -154,6 +171,8 @@ NB_MODULE(interp, m) {
     m.def("check_spline", &check_spline, "Make sure that we can insert spline properly.");
     m.def("get_module_path_cpp", &get_module_path_gbt, "Returns the file path of the module");
     m.def("interpolate_wrap", &interpolate_wrap, "Interpolate arrays.");
+    m.def("fit_uniform_cubic_splines", &fit_uniform_cubic_splines_wrap,
+          "Fit M_spl uniform-grid cubic splines in one shared tridiagonal reduction (PCR on GPU, Thomas on CPU).");
 #if !defined(__CUDA_COMPILATION__) && !defined(__CUDACC__)
     m.def("fit_cubic_spline_thomas", &fit_cubic_spline_thomas_wrap,
           "(CPU-only) Fit a single cubic spline via the Thomas algorithm (in place; fills c1, c2, c3).");
