@@ -800,13 +800,6 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu11",
                     conda_pkg=None,
                 ),
-                # Not preloaded; see docs/source/general/todos.rst
-                # _CudaBackend.NvidiaSoLib(
-                #     soname="libcufftw.so.11",
-                #     module_name="cufft",
-                #     pip_pkg="nvidia-cufft-cu11",
-                #     conda_pkg=None,
-                # ),
             ]
             _CudaBackend._try_import_nvidia_solib(cuda11x_solibs)
 
@@ -901,13 +894,6 @@ class Cuda12xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu12",
                     conda_pkg=None,
                 ),
-                # Not preloaded; see docs/source/general/todos.rst
-                # _CudaBackend.NvidiaSoLib(
-                #     soname="libcufftw.so.12",
-                #     module_name="cufft",
-                #     pip_pkg="nvidia-cufft-cu12",
-                #     conda_pkg=None,
-                # ),
             ]
             _CudaBackend._try_import_nvidia_solib(cuda12x_solibs)
 
@@ -1002,13 +988,6 @@ class Cuda13xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu13",
                     conda_pkg=None,
                 ),
-                # Not preloaded; see docs/source/general/todos.rst
-                # _CudaBackend.NvidiaSoLib(
-                #     soname="libcufftw.so.13",
-                #     module_name="cufft",
-                #     pip_pkg="nvidia-cufft-cu13",
-                #     conda_pkg=None,
-                # ),
             ]
             _CudaBackend._try_import_nvidia_solib(cuda13x_solibs)
 

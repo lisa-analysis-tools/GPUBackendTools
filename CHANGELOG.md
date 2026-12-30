@@ -40,6 +40,10 @@ whose change it is, as on GitHub.
   `gpubackendtools.utils.utility`. They came from another package, and nothing used them.
 - `GPUBACKENDTOOLSBackend`, `GpuBackendToolConsumer` and `globals.add_backends`, which did not work or
   had no use. Register backends with `Globals().backends_manager.add_backends(...)`.
+- The eight methods of `ConfigurationSetter` for files (`set_storage_path`, `set_file_registry_path`,
+  `set_file_download_path`, `enable_file_download`, `disable_file_download`,
+  `set_file_integrity_check`, `disable_file_tags`, `add_file_extra_paths`). Each one raised a
+  `KeyError`: there is no file manager here.
 
 ### Fixed
 

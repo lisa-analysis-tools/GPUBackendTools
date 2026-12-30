@@ -65,9 +65,6 @@ Objects built before a reset hold backend names that resolve again only after th
 
 .. autoclass:: gpubackendtools.globals.ConfigurationSetter
     :members:
-    :exclude-members: set_storage_path, set_file_registry_path, set_file_download_path,
-        enable_file_download, disable_file_download, set_file_integrity_check,
-        disable_file_tags, add_file_extra_paths
 
 .. autofunction:: gpubackendtools.globals.get_logger
 

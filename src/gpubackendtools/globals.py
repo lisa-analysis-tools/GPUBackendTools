@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
-import os
 import typing
 
 from .utils.config import (
@@ -100,8 +99,7 @@ class ConfigurationSetter:
 
     Only the labels present in
     :meth:`~gpubackendtools.utils.config.Configuration.config_entries` work:
-    ``enabled_backends``, ``log_level`` and ``log_format``. The ``file_*`` setters raise
-    ``KeyError`` because those entries are commented out.
+    ``enabled_backends``, ``log_level`` and ``log_format``.
 
     Args:
         finalizer: Called with :meth:`get_args` by :meth:`finalize`. Default ``None``
@@ -167,12 +165,6 @@ class ConfigurationSetter:
         """
         return self._convert_and_set("log_level", level)
 
-    # The eight setters for files (this one and those after set_log_format) raise a
-    # KeyError: their options do not exist. See docs/source/general/todos.rst
-    def set_storage_path(self, path: os.PathLike) -> ConfigurationSetter:
-        """Modify the storage path"""
-        return self._convert_and_set("file_storage_path", path)
-
     def set_log_format(self, format: str) -> ConfigurationSetter:
         """Change the log format.
 
@@ -183,36 +175,6 @@ class ConfigurationSetter:
             ConfigurationSetter: ``self``.
         """
         return self._convert_and_set("log_format", format)
-
-    def set_file_registry_path(self, registry_path: os.PathLike) -> ConfigurationSetter:
-        """Set the file registry to use"""
-        return self._convert_and_set("file_registry_path", registry_path)
-
-    def set_file_download_path(self, path: os.PathLike) -> ConfigurationSetter:
-        """Set the download path"""
-        return self._convert_and_set("file_download_path", path)
-
-    def enable_file_download(self) -> ConfigurationSetter:
-        """Authorize the file manager to download missing files"""
-        return self._convert_and_set("file_allow_download", True)
-
-    def disable_file_download(self) -> ConfigurationSetter:
-        """Forbid the file manager to download missing files"""
-        return self._convert_and_set("file_allow_download", False)
-
-    def set_file_integrity_check(self, when: str) -> ConfigurationSetter:
-        """Define when integrity checks should be performed (never, once, always)"""
-        return self._convert_and_set("file_integrity_check", when)
-
-    def disable_file_tags(self, *tags: str) -> ConfigurationSetter:
-        """Disable files associated to given tags"""
-        return self._convert_and_set("file_disabled_tags", tags)
-
-    def add_file_extra_paths(
-        self, *paths: typing.List[os.PathLike]
-    ) -> ConfigurationSetter:
-        """Add supplementary research paths to file manager"""
-        return self._convert_and_set("file_extra_paths", paths)
 
     def _convert_and_set(self, label: str, value: typing.Any) -> ConfigurationSetter:
         """Convert ``value`` with the entry's converter and store it under ``label``.

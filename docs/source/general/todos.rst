@@ -23,30 +23,15 @@ yet when the options are read. A value is refused with an error that says so (``
 *To settle it:* apply the option in ``BackendsManager.add_backends``, or remove it.
 *Open since September 2025.*
 
-**Can the eight setters for files go?**
-``ConfigurationSetter.set_storage_path``, ``set_file_registry_path``, ``set_file_download_path``,
-``enable_file_download``, ``disable_file_download``, ``set_file_integrity_check``, ``disable_file_tags``
-and ``add_file_extra_paths`` raise a ``KeyError``. They belong to a file manager that was never brought
-over from FastEMRIWaveforms (``globals.py``; the options are commented out in ``utils/config.py``).
-*To settle it:* the maintainer decides. Nothing in the other packages calls them.
-*Open since September 2025.*
-
 **Requirements that nothing here imports.**
 ``jsonschema``, ``pydantic``, ``pyyaml``, ``requests``, ``rich``, ``tqdm`` and ``wrapt`` are in
-``pyproject.toml`` for the same file manager.
+``pyproject.toml`` for a file manager that was never brought over from FastEMRIWaveforms. Its options are
+still there as comments (``utils/config.py``).
 *To settle it:* check that no other package relies on getting them from here, then remove them.
 *Open since December 2026.*
 
 GPU
 ---
-
-**Does** ``libcufftw`` **have to be loaded before a plug-in?**
-In an environment where CUDA comes from pip, the CUDA backends load the libraries of NVIDIA first. The
-entry for ``libcufftw`` is commented out in all three lists (``gpubackendtools.py``,
-``cuda11x_dynlib_loader`` to ``cuda13x_dynlib_loader``). The kernels here, in GBGPU and in BBHx are linked
-to cuBLAS and cuSPARSE, not to cuFFT.
-*To settle it:* the maintainer decides whether the three commented entries go.
-*Open since September 2025.*
 
 **The CUDA 11 backend has never been run in its present form.**
 Until December 2026 ``Cuda11xBackend`` called its own abstract loader and could not work. This was
