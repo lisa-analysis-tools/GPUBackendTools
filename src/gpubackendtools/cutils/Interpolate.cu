@@ -4,6 +4,7 @@
 #ifdef __CUDACC__
 #include "cusparse_v2.h"
 #else
+#include <vector>
 #include "lapacke.h"
 #endif
 
@@ -550,6 +551,78 @@ CubicSpline fit_cubic_spline_pcr(double *x, double *y,
 }
 
 #endif // __CUDACC__
+
+// ---------------------------------------------------------------------------
+// Host-callable launcher for gbt_fit_uniform_cubic_splines (batches M_spl
+// uniform-grid series in a single shared PCR/Thomas reduction).
+// ---------------------------------------------------------------------------
+#ifdef __CUDACC__
+#define GBT_UNIFORM_BATCH_MAX_M 32
+CUDA_KERNEL
+void fit_uniform_cubic_splines_kernel(
+    int M_spl, int n, double h,
+    double *y_flat, double *c1_flat, double *c2_flat, double *c3_flat)
+{
+    extern __shared__ double pcr_abc[];
+    double *y_ptrs[GBT_UNIFORM_BATCH_MAX_M];
+    double *c1_ptrs[GBT_UNIFORM_BATCH_MAX_M];
+    double *c2_ptrs[GBT_UNIFORM_BATCH_MAX_M];
+    double *c3_ptrs[GBT_UNIFORM_BATCH_MAX_M];
+    const int start_s = blockIdx.x * GBT_UNIFORM_BATCH_MAX_M;
+    const int count = (start_s + GBT_UNIFORM_BATCH_MAX_M <= M_spl)
+                          ? GBT_UNIFORM_BATCH_MAX_M
+                          : (M_spl - start_s);
+    for (int s = 0; s < count; ++s)
+    {
+        const size_t off = (size_t)(start_s + s) * (size_t)n;
+        y_ptrs[s] = y_flat + off;
+        c1_ptrs[s] = c1_flat + off;
+        c2_ptrs[s] = c2_flat + off;
+        c3_ptrs[s] = c3_flat + off;
+    }
+    gbt_fit_uniform_cubic_splines(count, n, h, y_ptrs, c1_ptrs, c2_ptrs, c3_ptrs, pcr_abc);
+}
+#endif
+
+void fit_uniform_cubic_splines_run(int M_spl, int n, double h,
+                                   double *y_flat, double *c1_flat,
+                                   double *c2_flat, double *c3_flat)
+{
+    if (M_spl <= 0 || n < 3) return;
+#ifdef __CUDACC__
+    int threads = 32;
+    while (threads < n && threads < NUM_THREADS_INTERPOLATE)
+        threads <<= 1;
+    const int nblocks = (M_spl + GBT_UNIFORM_BATCH_MAX_M - 1) / GBT_UNIFORM_BATCH_MAX_M;
+    const size_t smem_bytes = (size_t)6 * (size_t)n * sizeof(double);
+    if (smem_bytes > 48 * 1024)
+    {
+        gpuErrchk(cudaFuncSetAttribute(
+            fit_uniform_cubic_splines_kernel,
+            cudaFuncAttributeMaxDynamicSharedMemorySize,
+            (int)smem_bytes));
+    }
+    fit_uniform_cubic_splines_kernel<<<nblocks, threads, smem_bytes>>>(
+        M_spl, n, h, y_flat, c1_flat, c2_flat, c3_flat);
+    cudaDeviceSynchronize();
+    gpuErrchk(cudaGetLastError());
+#else
+    std::vector<double *> y_ptrs((size_t)M_spl), c1_ptrs((size_t)M_spl),
+        c2_ptrs((size_t)M_spl), c3_ptrs((size_t)M_spl);
+    for (int s = 0; s < M_spl; ++s)
+    {
+        const size_t off = (size_t)s * (size_t)n;
+        y_ptrs[s] = y_flat + off;
+        c1_ptrs[s] = c1_flat + off;
+        c2_ptrs[s] = c2_flat + off;
+        c3_ptrs[s] = c3_flat + off;
+    }
+    std::vector<double> scratch((size_t)2 * (size_t)n);
+    gbt_fit_uniform_cubic_splines(
+        M_spl, n, h, y_ptrs.data(), c1_ptrs.data(), c2_ptrs.data(), c3_ptrs.data(),
+        scratch.data());
+#endif
+}
 
 // CubicSpline::even_sampled_search / binary_search moved to
 // InterpolateDevice.hh (header-only).
