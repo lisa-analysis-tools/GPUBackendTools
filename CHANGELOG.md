@@ -1,0 +1,51 @@
+# Changelog
+
+What changed for users of `gpubackendtools`, newest first. Add a line under "Unreleased" in the
+pull request that makes the change. Write what a user will notice, not how it was done. The number
+in brackets is the pull request or issue. The names are those of the people outside the core team
+whose change it is, as on GitHub.
+
+## Unreleased: 0.2.0
+
+### Before you upgrade
+
+- **Upgrade the whole family together.** The compiled modules moved from pybind11 to nanobind.
+  lisaanalysistools, BBHx and GBGPU have to come from the same generation of releases.
+
+### Added
+
+- Cubic splines for many series at once, on the CPU, on a GPU and with JAX:
+  `gpubackendtools.interpolate.CubicSplineInterpolant`, with derivatives.
+- A faster spline fit for series on a uniform grid, `fit_uniform_cubic_splines`. (#6, `asasli`)
+- A backend for CUDA 13. (`coen-rondeel`)
+- A backend for JAX, `gbt_jax`. JAX is imported when the backend is asked for, not with the package.
+  (#7)
+- `BackendConsumer` is the new name of `ParallelModuleBase`. The old name still works. (#2, proposed
+  by `duboism` and `mpigou`)
+- The C++ and CUDA headers come with the package: `gpubackendtools.get_include()` and
+  `gpubackendtools.get_cmake_module_path()`.
+- Objects that hold a backend can be pickled and copied.
+
+### Changed
+
+- `has_backend("gbt_cuda")` and `has_backend("gbt_gpu")` answer, as `get_backend` does. They raised a
+  `ValueError`.
+- `from gpubackendtools import *` works. `__all__` named four things that were not there.
+- A wrong log level raises a `ConfigurationValidationError`, not an `AttributeError`.
+- A value for the option `enabled_backends` is refused with a clear error. It never had an effect.
+
+### Removed
+
+- `gpubackendtools.utils.citation`, `gpubackendtools.utils.citations` and
+  `gpubackendtools.utils.utility`. They came from another package, and nothing used them.
+- `GPUBACKENDTOOLSBackend`, `GpuBackendToolConsumer` and `globals.add_backends`, which did not work or
+  had no use. Register backends with `Globals().backends_manager.add_backends(...)`.
+
+### Fixed
+
+- A backend for CUDA 11 raised a `NotImplementedError` instead of loading. Not tested: there is no
+  machine with CUDA 11 at hand.
+
+## 0.1.1 and earlier
+
+See the [tags](https://github.com/lisa-analysis-tools/GPUBackendTools/tags).
