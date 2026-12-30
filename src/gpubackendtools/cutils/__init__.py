@@ -47,6 +47,10 @@ class GBTBackendMethods(BackendMethods):
             :attr:`~gpubackendtools.interpolate.CubicSplineInterpolant.cpp_class_args`.
         CubicSpline (type): Underlying native ``CubicSplineCPU`` / ``CubicSplineGPU`` class
             (registered for type checks; not constructible from Python).
+        fit_uniform_cubic_splines (Callable or None): Batched uniform-grid not-a-knot cubic
+            spline solver ``(y_flat, c1_flat, c2_flat, c3_flat, M_spl, n, h)``, solving all
+            ``M_spl`` series in one shared PCR (GPU) or Thomas (CPU) reduction; ``None`` on
+            backends without native implementation (e.g. ``gbt_jax``).
     """
 
     interpolate_wrap: typing.Callable[(...), None]
@@ -54,6 +58,7 @@ class GBTBackendMethods(BackendMethods):
     fit_cubic_spline_pcr: typing.Optional[typing.Callable[(...), None]]
     CubicSplineWrap: object
     CubicSpline: object
+    fit_uniform_cubic_splines: typing.Optional[typing.Callable[(...), None]] = None
 
 class GBTBackend:
     """Mixin copying the :class:`GBTBackendMethods` fields onto the backend instance.
@@ -74,6 +79,7 @@ class GBTBackend:
     fit_cubic_spline_pcr: typing.Optional[typing.Callable[(...), None]]
     CubicSplineWrap: object
     CubicSpline: object
+    fit_uniform_cubic_splines: typing.Optional[typing.Callable[(...), None]]
 
     def __init__(self, gbt_backend_methods):
 
@@ -86,6 +92,7 @@ class GBTBackend:
         self.fit_cubic_spline_pcr = gbt_backend_methods.fit_cubic_spline_pcr
         self.CubicSplineWrap = gbt_backend_methods.CubicSplineWrap
         self.CubicSpline = gbt_backend_methods.CubicSpline
+        self.fit_uniform_cubic_splines = gbt_backend_methods.fit_uniform_cubic_splines
 
 
 class GBTCpuBackend(CpuBackend, GBTBackend):
@@ -134,6 +141,7 @@ class GBTCpuBackend(CpuBackend, GBTBackend):
             fit_cubic_spline_pcr=None,
             CubicSplineWrap=gbt_backend_cpu.interp.CubicSplineWrapCPU,
             CubicSpline=gbt_backend_cpu.interp.CubicSplineCPU,
+            fit_uniform_cubic_splines=gbt_backend_cpu.interp.fit_uniform_cubic_splines,
             xp=numpy,
         )
 
@@ -185,6 +193,7 @@ class GBTCuda11xBackend(Cuda11xBackend, GBTBackend):
             fit_cubic_spline_pcr=gbt_backend_cuda11x.interp.fit_cubic_spline_pcr,
             CubicSplineWrap=gbt_backend_cuda11x.interp.CubicSplineWrapGPU,
             CubicSpline=gbt_backend_cuda11x.interp.CubicSplineGPU,
+            fit_uniform_cubic_splines=gbt_backend_cuda11x.interp.fit_uniform_cubic_splines,
             xp=cupy,
         )
 
@@ -232,6 +241,7 @@ class GBTCuda12xBackend(Cuda12xBackend, GBTBackend):
             fit_cubic_spline_pcr=gbt_backend_cuda12x.interp.fit_cubic_spline_pcr,
             CubicSplineWrap=gbt_backend_cuda12x.interp.CubicSplineWrapGPU,
             CubicSpline=gbt_backend_cuda12x.interp.CubicSplineGPU,
+            fit_uniform_cubic_splines=gbt_backend_cuda12x.interp.fit_uniform_cubic_splines,
             xp=cupy,
         )
 
@@ -280,6 +290,7 @@ class GBTCuda13xBackend(Cuda13xBackend, GBTBackend):
             fit_cubic_spline_pcr=gbt_backend_cuda13x.interp.fit_cubic_spline_pcr,
             CubicSplineWrap=gbt_backend_cuda13x.interp.CubicSplineWrapGPU,
             CubicSpline=gbt_backend_cuda13x.interp.CubicSplineGPU,
+            fit_uniform_cubic_splines=gbt_backend_cuda13x.interp.fit_uniform_cubic_splines,
             xp=cupy,
         )
 
