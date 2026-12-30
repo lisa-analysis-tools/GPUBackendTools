@@ -8,12 +8,6 @@ downstream packages copy for their own backends (``lisatools.cutils``, ``gbgpu.c
 ...). To add a native function: bind it in ``gbt_binding.cxx``, add a field to
 :class:`GBTBackendMethods`, copy it in :meth:`GBTBackend.__init__` and fill it in every
 loader.
-
-Note:
-    The loaders raise :class:`gpubackendtools.exceptions.BackendUnavailableException`
-    (star-imported from :mod:`gpubackendtools.exceptions`), which the registry does not
-    catch, and the CUDA loaders reference ``MissingDependencies``, which that star import
-    does not provide.
 """
 
 from __future__ import annotations
@@ -24,7 +18,7 @@ import typing
 import abc
 from typing import Optional, Sequence, TypeVar, Union
 
-from ..gpubackendtools import BackendMethods, CpuBackend, Cuda11xBackend, Cuda12xBackend, Cuda13xBackend
+from ..gpubackendtools import BackendMethods, CpuBackend, Cuda11xBackend, Cuda12xBackend, Cuda13xBackend, MissingDependencies
 from ..exceptions import *
 
 @dataclasses.dataclass
