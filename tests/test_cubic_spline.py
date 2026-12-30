@@ -200,6 +200,13 @@ class BatchedUniformSplineFitTest(unittest.TestCase):
     def test_uniform_batch_cpu(self):
         self._run_batch("cpu", np)
 
+    def test_uniform_batch_too_short(self):
+        from gpubackendtools import get_backend
+
+        y, c1, c2, c3 = (np.zeros(4) for _ in range(4))
+        with self.assertRaises(ValueError):
+            get_backend("gbt_cpu").fit_uniform_cubic_splines(y, c1, c2, c3, 2, 2, 0.1)
+
     @unittest.skipUnless(gpu_available, "GPU not available")
     def test_uniform_batch_gpu(self):
         self._run_batch("gpu", cp)

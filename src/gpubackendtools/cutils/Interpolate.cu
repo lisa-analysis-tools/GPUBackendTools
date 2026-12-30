@@ -1,3 +1,6 @@
+#include <stdexcept>
+#include <string>
+
 #include "gbt_global.h"
 #include "Interpolate.hh"
 
@@ -588,13 +591,22 @@ void fit_uniform_cubic_splines_run(int M_spl, int n, double h,
                                    double *y_flat, double *c1_flat,
                                    double *c2_flat, double *c3_flat)
 {
-    if (M_spl <= 0 || n < 3) return;
+    if (M_spl <= 0) return;
+    if (n < 3) throw std::invalid_argument("A cubic spline needs at least 3 points.");
 #ifdef __CUDACC__
     int threads = 32;
     while (threads < n && threads < NUM_THREADS_INTERPOLATE)
         threads <<= 1;
     const int nblocks = (M_spl + GBT_UNIFORM_BATCH_MAX_M - 1) / GBT_UNIFORM_BATCH_MAX_M;
     const size_t smem_bytes = (size_t)6 * (size_t)n * sizeof(double);
+    // The scratch space of one series has to fit in the shared memory of one block.
+    int device = 0, smem_max = 0;
+    gpuErrchk(cudaGetDevice(&device));
+    gpuErrchk(cudaDeviceGetAttribute(&smem_max, cudaDevAttrMaxSharedMemoryPerBlockOptin, device));
+    if (smem_bytes > (size_t)smem_max)
+        throw std::invalid_argument(
+            "Series too long for the batched uniform spline on this GPU: at most " +
+            std::to_string((size_t)smem_max / (6 * sizeof(double))) + " points.");
     if (smem_bytes > 48 * 1024)
     {
         gpuErrchk(cudaFuncSetAttribute(
