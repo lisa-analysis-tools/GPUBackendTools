@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.abspath("../../"))
 
 dir_path = os.path.dirname(os.path.realpath(__file__)) + "/../../"
 
+# The only copy in the repository is the one in examples/.
 shutil.copy(
     dir_path + "examples/GPUBackendTools_tutorial.ipynb",
     dir_path + "docs/source/GPUBackendTools_tutorial.ipynb",
