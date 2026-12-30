@@ -2,8 +2,8 @@
 
 :class:`GPUBACKENDTOOLSException` is the root of every ``gpubackendtools`` exception
 (catching it also catches the backend-loading exceptions of
-:mod:`gpubackendtools.gpubackendtools`). ``ExceptionGroup`` is re-exported (the builtin on
-Python >= 3.11, the ``exceptiongroup`` backport otherwise).
+:mod:`gpubackendtools.gpubackendtools`). ``ExceptionGroup`` is re-exported (the builtin,
+unless the ``exceptiongroup`` package is installed).
 
 A backend constructor or loader says "cannot load here" by raising
 :class:`BackendUnavailableException` or a subclass, which the registry catches. The
