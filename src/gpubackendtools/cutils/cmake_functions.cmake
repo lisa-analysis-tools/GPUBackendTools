@@ -117,6 +117,12 @@ endfunction()
 function(try_get_lapacke_with_cpm)
   include(CPM)
   message(CHECK_START "Trying with automatic fetching of Reference LAPACK")
+  include(CheckLanguage)
+  check_language(Fortran)
+  if(NOT CMAKE_Fortran_COMPILER)
+    message(FATAL_ERROR "LAPACKE was not found, and compiling it needs a Fortran compiler, which was \
+not found either. Install one of them, for example with conda: liblapacke or fortran-compiler.")
+  endif()
   enable_language(Fortran)
   CPMAddPackage(
     NAME lapack
