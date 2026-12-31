@@ -96,7 +96,7 @@ same pattern.
    ``cuda11x_module_loader``, ``cuda12x_module_loader`` or ``cuda13x_module_loader``): import
    the compiled extension from the plugin module and return the method table with ``xp`` set
    (``numpy`` or ``cupy``). When it cannot load, raise
-   :class:`gpubackendtools.gpubackendtools.BackendUnavailableException` or a subclass
+   :class:`gpubackendtools.exceptions.BackendUnavailableException` or a subclass
    (:class:`~gpubackendtools.gpubackendtools.MissingDependencies`, ...): the registry then
    records the backend as unavailable (``has_backend`` returns ``False``,
    ``get_first_backend`` tries the next candidate). Any other exception propagates out of
@@ -165,13 +165,11 @@ of the CUDA toolkit used for the build). For example, LISAanalysistools builds
 
 .. warning::
 
-   :mod:`gpubackendtools.exceptions` defines a second, unrelated
-   ``BackendUnavailableException``, which the registry does not catch. The loaders in
-   :mod:`gpubackendtools.cutils`, and the downstream ``cutils`` modules that star-import
-   :mod:`gpubackendtools.exceptions`, raise that class. So when a plugin package is
-   installed but its extension fails to import, the lookup raises instead of reporting the
-   backend unavailable. A missing plugin package is still reported correctly: the device
-   bases import the plugin module themselves before calling the loader.
+   The loaders must raise GBT's
+   :class:`~gpubackendtools.exceptions.BackendUnavailableException`. A class of the same
+   name that a downstream package defines for itself is not caught by the registry: the
+   lookup then raises instead of reporting the backend unavailable, and the NVIDIA libraries
+   of a pip environment are not tried.
 
 API reference
 -------------
@@ -318,16 +316,11 @@ Exceptions
 .. autoclass:: gpubackendtools.exceptions.ConfigurationValidationError
     :show-inheritance:
 
-Backend-loading exceptions defined in :mod:`gpubackendtools.gpubackendtools`; these are the
-classes the registry catches when it marks a backend unavailable
+The registry marks a backend unavailable when it catches
+:class:`~gpubackendtools.exceptions.BackendUnavailableException`. Its subclasses defined in
+:mod:`gpubackendtools.gpubackendtools` say what is missing
 (:class:`~gpubackendtools.gpubackendtools.BackendAccessException` is what the lookups raise
 for a disabled or unavailable backend):
-
-.. autoclass:: gpubackendtools.gpubackendtools.BackendUnavailableException
-    :show-inheritance:
-
-.. autoclass:: gpubackendtools.gpubackendtools.BackendNotInstalled
-    :show-inheritance:
 
 .. autoclass:: gpubackendtools.gpubackendtools.MissingDependencies
     :members:

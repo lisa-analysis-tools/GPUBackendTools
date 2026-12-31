@@ -27,9 +27,10 @@ backends. It also ships the C++ headers shared across LISA Analysis Tools (`cuda
 - `src/gpubackendtools/cutils/` — native sources: `Interpolate.{cu,hh}`, `InterpolateDevice.hh`, `gbt_binding.{cxx,hpp}` (nanobind), `cuda_complex.hpp`, `gbt_global.h`, `cmake_functions.cmake` (LAPACKE detection + the `apply_{cpu,gpu}_backend_common_options` helpers that downstream CMake also includes), `GPUBackendToolsConfig.cmake`, `CMakeLists.txt`. Also `cutils/__init__.py` — concrete `GBTCpuBackend`/`GBTCuda{11,12,13}xBackend`, the `GBTBackend` mixin and the `GBTBackendMethods` dataclass.
 - `src/gpubackendtools/jax/` — `backend.py` (`GBTJaxBackend`), `cubic_spline.py` (scipy fit on the host + pure-JAX evaluation), gated on `import jax`.
 - `src/gpubackendtools/utils/` — `config.py` (`Configuration`/`InitialConfigConsumer`/`ConfigEntry`/env-var+CLI+INI config plumbing, prefix `GPUBACKENDTOOLS_`).
-- `src/gpubackendtools/exceptions.py` — `GPUBACKENDTOOLSException` root + `BackendUnavailableException`, `BackendNotInstalled`, `CudaException`, `CuPyException`, `MissingDependency`; re-exports `ExceptionGroup`. `gpubackendtools.py` declares its OWN `BackendUnavailableException` / `BackendNotInstalled` plus `MissingDependencies` / `MissingDriver` / `SoftwareException` / `MissingHardware`; the registry catches only the `gpubackendtools.gpubackendtools` classes (see §7).
+- `src/gpubackendtools/exceptions.py` — `GPUBACKENDTOOLSException` root + `BackendUnavailableException`, `BackendNotInstalled`, `CudaException`, `CuPyException`, `MissingDependency`; re-exports `ExceptionGroup`. `gpubackendtools.py` adds the subclasses `MissingDependencies` / `MissingDriver` / `SoftwareException` / `MissingHardware`. The registry catches `BackendUnavailableException` (see §7).
 - `CMakeLists.txt` (root) + `cmake/CPM.cmake` — top-level CMake project; `GBT_WITH_GPU` (AUTO/ON/OFF/ONLY/BARE), `GBT_CUDA_ARCH`, `GBT_MARCH`, LAPACKE knobs (`GBT_LAPACKE_DETECT_WITH`, `GBT_LAPACKE_FETCH`, `GBT_LAPACKE_EXTRA_LIBS`).
-- `tests/test_cubic_spline.py` — the only test file: `CubicSplineTest` (`CubicSplineInterpolant` and the native `cpp_class.eval_wrap` against `scipy.interpolate.CubicSpline`) and `SingleSplineFitTest` (`fit_cubic_spline_thomas` on `gbt_cpu`, `fit_cubic_spline_pcr` on a GPU backend when CuPy imports).
+- `tools/` — `smoke_cpu.py` / `smoke_cuda.py` (an installed wheel), `check_wheels.py` (the files of built wheels), run by the release workflow.
+- `tests/test_cubic_spline.py`: `CubicSplineTest` (`CubicSplineInterpolant` and the native `cpp_class.eval_wrap` against `scipy.interpolate.CubicSpline`) and `SingleSplineFitTest` (`fit_cubic_spline_thomas` on `gbt_cpu`, `fit_cubic_spline_pcr` on a GPU backend when CuPy imports).
 - `docs/source/` (Sphinx: `index.rst` + API pages `user/{gpubackendtools,parallelbase,interpolate,globals}.rst`; `conf.py` copies the tutorial notebook in at build time), `examples/GPUBackendTools_tutorial.ipynb` — tutorial notebook.
 
 ## 3. Core abstractions
@@ -170,8 +171,9 @@ submodules: `gpubackendtools.gpubackendtools` for `Backend` / `BackendMethods` /
 - The **CPU backend is built into the main wheel** (`gpubackendtools`, default
   `GBT_WITH_GPU=AUTO`, which also builds the CUDA backend when a CUDA toolkit is found); the
   `GBT_WITH_GPU=ONLY` mode (CPU off, GPU on) is the plugin-wheel build, and the CUDA loaders'
-  pip hint names the plugin packages `gpubackendtools-cuda11x` / `-cuda12x` / `-cuda13x`. This
-  repo's `.github/workflows/publish.yml` builds only the main sdist + wheel. Every compiled
+  pip hint names the plugin packages `gpubackendtools-cuda11x` / `-cuda12x` / `-cuda13x`.
+  `.github/workflows/publish.yml` builds the CPU wheels, the `-cuda12x` and `-cuda13x` plug-ins and
+  the sdist, and publishes them for a tag (`RELEASING.md`). Every compiled
   nanobind extension is installed under a distinctly-named import package: `gbt_backend_cpu`,
   `gbt_backend_cuda11x`, `gbt_backend_cuda12x`, `gbt_backend_cuda13x` (target dir computed in
   `src/gpubackendtools/cutils/cmake_functions.cmake::apply_{cpu,gpu}_backend_common_options`
@@ -236,15 +238,11 @@ importable `gbt_backend_<flavor>.interp` module (the LAT/GBGPU/BBHx loaders impo
   GBT's `gbt_binding.cxx` is the sole registrant for these two types; the grep gate shared across
   LISA Analysis Tools (`LISAanalysistools/tools/check_single_registrant.sh`, not in this repo)
   enforces it elsewhere.
-- **Two `BackendUnavailableException` classes.** `gpubackendtools.gpubackendtools` and
-  `gpubackendtools.exceptions` each define one (siblings, neither derives from the other). The
-  registry (`_try_loading_backend`) and `check_cuda_backend`'s retry steps catch only the
-  `gpubackendtools.gpubackendtools` class, but `cutils/__init__.py` star-imports
-  `gpubackendtools.exceptions` and its loaders raise THAT class (LAT/GBGPU/BBHx/FEW `cutils`
-  copy the pattern). So when a plugin package imports but its `interp` extension does not, the
-  exception escapes `get_backend` / `has_backend` / `get_first_backend` instead of marking the
-  backend unavailable. A missing plugin package is still handled, because the device bases
-  check the plugin module first (raising the `gpubackendtools.gpubackendtools` classes).
+- **Loaders raise GBT's `BackendUnavailableException`.** The registry (`_try_loading_backend`)
+  and the retry steps of `check_cuda_backend` catch that class
+  (`gpubackendtools.exceptions`, the same object as in `gpubackendtools.gpubackendtools`). A
+  downstream `cutils` module that raises its own class of the same name makes the lookups
+  raise, and the libraries of NVIDIA's pip packages are never tried.
 - **CPU/GPU class-name aliasing**: every type that ends up in both the CPU and GPU `.so` (wrapper
   classes *and* the underlying C++ classes) must be `#define`d to a CPU/GPU-suffixed alias in both
   branches of an `#if defined(__CUDA_COMPILATION__) || defined(__CUDACC__)` block — see

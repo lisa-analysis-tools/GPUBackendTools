@@ -1,6 +1,9 @@
 #ifndef __GLOBAL_H__
 #define __GLOBAL_H__
 
+#include <stdexcept>
+#include <string>
+
 #include "cuda_complex.hpp"
 #include "stdio.h"
 
@@ -31,12 +34,20 @@
 #define GRID_INCR_Z    gridDim.z
 
 #define gpuErrchk(ans) { gpuAssert((ans), __FILE__, __LINE__); }
+// Throws on a CUDA error; the Python bindings turn that into a RuntimeError.
+// With abort=false it only prints. Host code only, and not for destructors:
+// an exception that leaves a destructor ends the process.
 inline void gpuAssert(cudaError_t code, const char *file, int line, bool abort=true)
 {
    if (code != cudaSuccess)
    {
-      fprintf(stderr,"GPUassert: %s %s %d\n", cudaGetErrorString(code), file, line);
-      if (abort) exit(code);
+      const std::string message = std::string("GPUassert: ") + cudaGetErrorString(code)
+                                  + " " + file + " " + std::to_string(line);
+      // CUDA keeps the last error of the thread. Clear it, or the next check
+      // after a caught exception would report this one again.
+      cudaGetLastError();
+      if (abort) throw std::runtime_error(message);
+      fprintf(stderr, "%s\n", message.c_str());
    }
 }
 #else

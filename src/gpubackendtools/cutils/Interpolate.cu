@@ -174,20 +174,32 @@ void fill_B(double *freqs_arr, double *y_all, double *B, double *upper_diag, dou
   }
 }
 
-/*
-CuSparse error checking
-*/
-#define ERR_NE(X, Y)                                                           \
-  do                                                                           \
-  {                                                                            \
-    if ((X) != (Y))                                                            \
-    {                                                                          \
-      fprintf(stderr, "Error in %s at %s:%d\n", __func__, __FILE__, __LINE__); \
-      exit(-1);                                                                \
-    }                                                                          \
-  } while (0)
+#ifdef __CUDACC__
+// Throws on a cuSPARSE error; the Python bindings turn that into a RuntimeError.
+static void check_cusparse(cusparseStatus_t status, const char *file, int line)
+{
+  if (status != CUSPARSE_STATUS_SUCCESS)
+  {
+    cudaGetLastError(); // as in gpuAssert
+    throw std::runtime_error(std::string("cuSPARSE: ") + cusparseGetErrorString(status) +
+                             " " + file + " " + std::to_string(line));
+  }
+}
 
-#define CUSPARSE_CALL(X) ERR_NE((X), CUSPARSE_STATUS_SUCCESS)
+#define CUSPARSE_CALL(X) check_cusparse((X), __FILE__, __LINE__)
+
+// Handle and buffer of the solver, released also when a call in between fails.
+struct CusparseWorkspace
+{
+  cusparseHandle_t handle = nullptr;
+  void *buffer = nullptr;
+  ~CusparseWorkspace()
+  {
+    if (handle) cusparseDestroy(handle);
+    if (buffer) cudaFree(buffer);
+  }
+};
+#endif
 
 // See scipy CubicSpline implementation, it matches that
 // this is for solving the banded matrix equation
@@ -196,14 +208,13 @@ void interpolate_kern(int m, int n, double *a, double *b, double *c, double *d_i
 #ifdef __CUDACC__
   size_t bufferSizeInBytes;
 
-  cusparseHandle_t handle;
-  void *pBuffer;
+  CusparseWorkspace work;
 
-  CUSPARSE_CALL(cusparseCreate(&handle));
-  CUSPARSE_CALL(cusparseDgtsv2StridedBatch_bufferSizeExt(handle, m, a, b, c, d_in, n, m, &bufferSizeInBytes));
-  gpuErrchk(cudaMalloc(&pBuffer, bufferSizeInBytes));
+  CUSPARSE_CALL(cusparseCreate(&work.handle));
+  CUSPARSE_CALL(cusparseDgtsv2StridedBatch_bufferSizeExt(work.handle, m, a, b, c, d_in, n, m, &bufferSizeInBytes));
+  gpuErrchk(cudaMalloc(&work.buffer, bufferSizeInBytes));
 
-  CUSPARSE_CALL(cusparseDgtsv2StridedBatch(handle,
+  CUSPARSE_CALL(cusparseDgtsv2StridedBatch(work.handle,
                                            m,
                                            a, // dl
                                            b, // diag
@@ -211,10 +222,7 @@ void interpolate_kern(int m, int n, double *a, double *b, double *c, double *d_i
                                            d_in,
                                            n,
                                            m,
-                                           pBuffer));
-
-  CUSPARSE_CALL(cusparseDestroy(handle));
-  gpuErrchk(cudaFree(pBuffer));
+                                           work.buffer));
 
 #else
 
