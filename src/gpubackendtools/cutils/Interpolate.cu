@@ -8,7 +8,11 @@
 #include "cusparse_v2.h"
 #else
 #include <vector>
+// Only interpolate() needs LAPACK. A package that compiles this file and does not call it
+// defines GBT_WITHOUT_LAPACK, and links none.
+#ifndef GBT_WITHOUT_LAPACK
 #include "lapacke.h"
+#endif
 #endif
 
 #define NUM_THREADS_INTERPOLATE 256
@@ -201,6 +205,7 @@ struct CusparseWorkspace
 };
 #endif
 
+#if defined(__CUDACC__) || !defined(GBT_WITHOUT_LAPACK)
 // See scipy CubicSpline implementation, it matches that
 // this is for solving the banded matrix equation
 void interpolate_kern(int m, int n, double *a, double *b, double *c, double *d_in)
@@ -237,6 +242,7 @@ for (int j = 0;
 
 #endif
 }
+#endif // GBT_WITHOUT_LAPACK
 
 // See Scipy CubicSpline for more information
 CUDA_DEVICE
@@ -310,6 +316,7 @@ void set_spline_constants(double *x, double *y, double *c1, double *c2, double *
   }
 }
 
+#if defined(__CUDACC__) || !defined(GBT_WITHOUT_LAPACK)
 void interpolate(double *x, double *propArrays,
                  double *B, double *upper_diag, double *diag, double *lower_diag,
                  int length, int ninterps)
@@ -347,6 +354,7 @@ void interpolate(double *x, double *propArrays,
                        ninterps, length);
 #endif
 }
+#endif // GBT_WITHOUT_LAPACK
 
 
 // CubicSpline::get_window / get_cublic_spline_segment / eval_single / eval

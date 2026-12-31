@@ -3,10 +3,11 @@
     python tools/check_wheels.py DIRECTORY                      each wheel by itself
     python tools/check_wheels.py DIRECTORY --release VERSION    and that a release is complete
 
-For each wheel: it holds what it must and nothing else, a plug-in requires the matching
-core package and CuPy, and on Linux it needs only the libraries that are expected. The CPU
-code for x86-64 must not contain AVX instructions, since the wheels have to run on every
-processor of the baseline x86-64-v2 (GBT_MARCH=portable in CMakeLists.txt).
+For each wheel: it holds what it must and nothing else, and the licence of every library of
+another project that is in it. A plug-in requires the matching core package and CuPy. On
+Linux a wheel needs only the libraries that are expected. The CPU code for x86-64 must not
+contain AVX instructions, since the wheels have to run on every processor of the baseline
+x86-64-v2 (GBT_MARCH=portable in CMakeLists.txt).
 
 Uses the standard library, and readelf and objdump for Linux wheels.
 """
@@ -43,6 +44,16 @@ BUILD_FILES = {
         "gbt_global.h",
     )
 }
+
+# Libraries of other projects that a wheel holds, by their names in LICENSES_bundled*.txt.
+# auditwheel and delocate put the shared ones into .libs and .dylibs.
+SHARED = {
+    "LAPACK": r"lib(lapacke?|blas)\b",
+    "GCC runtime library": r"lib(gfortran|gcc_s)\b",
+    "libquadmath": r"libquadmath\b",
+}
+# Linked into the module: found by a name that is in its code
+STATIC = {"LAPACK": b"LAPACKE_", "nanobind": b"nanobind", "robin-map": b"nanobind"}
 
 SYSTEM_LIBRARIES = re.compile(
     r"(libc|libm|libdl|librt|libpthread|libgcc_s|libstdc\+\+|ld-linux.*)\.so\.\d+$"
@@ -86,6 +97,7 @@ def check_wheel(path):
         others = sorted({f.split("/")[0] for f in files} - allowed)
         if others:
             problems.append(f"unexpected in the top directory: {others}")
+        problems += check_licences(wheel, files, modules, f"{name}-{version}.dist-info")
 
         metadata = wheel.read(f"{name}-{version}.dist-info/METADATA").decode()
         requires = Parser().parsestr(metadata).get_all("Requires-Dist", [])
@@ -101,6 +113,19 @@ def check_wheel(path):
                 file = wheel.extract(module, directory)
                 problems += check_linux_module(file, flavor, platforms)
     return problems
+
+
+def check_licences(wheel, files, modules, info):
+    """Every library of another project needs its licence in the wheel."""
+    texts = [wheel.read(f).decode() for f in files if f.startswith(f"{info}/licenses/LICENSES_bundled")]
+    licensed = set(re.findall(r"^Name: (.+)$", "\n".join(texts), re.MULTILINE))
+    held = {name for name, mark in STATIC.items() for m in modules if mark in wheel.read(m)}
+    for file in files:
+        folder, _, library = file.rpartition("/")
+        if folder.endswith((".libs", ".dylibs")):
+            names = [name for name, pattern in SHARED.items() if re.match(pattern, library)]
+            held |= set(names or [library])
+    return [f"holds {name}, but not its licence" for name in sorted(held - licensed)]
 
 
 def check_linux_module(file, flavor, platforms):
