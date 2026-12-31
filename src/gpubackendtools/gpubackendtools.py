@@ -388,6 +388,17 @@ class Backend:
         else:
             return self.name
 
+    def synchronize(self, devices: typing.Optional[typing.Sequence[int]] = None):
+        """Wait until the work that was given to the hardware is done.
+
+        A backend that starts work and returns before it is done overrides this method. Here
+        it does nothing: NumPy returns when the result is there. Meant for measurements
+        (:mod:`gpubackendtools.stagetimer`); a computation does not need it.
+
+        Args:
+            devices: The GPUs to wait for. Default ``None``: the current one.
+        """
+
 
 class CpuBackend(Backend, abc.ABC):
     """Abstract base of every CPU (NumPy) backend.
@@ -733,6 +744,23 @@ class _CudaBackend(Backend):
         from cupy.cuda.runtime import setDevice
 
         setDevice(dev)
+
+    def synchronize(self, devices: typing.Optional[typing.Sequence[int]] = None):
+        """Wait until the GPUs have done all the work of this process.
+
+        CuPy starts a kernel and returns at once. ``cudaDeviceSynchronize`` waits for one GPU
+        only, so that a process with several has to name them.
+
+        Args:
+            devices: CUDA device ordinals. Default ``None``: the current device.
+        """
+        cuda = self.xp.cuda
+        if devices is None:
+            cuda.runtime.deviceSynchronize()
+            return
+        for device in devices:
+            with cuda.Device(int(device)):
+                cuda.runtime.deviceSynchronize()
 
 
 class Cuda11xBackend(_CudaBackend, abc.ABC):
@@ -1103,9 +1131,19 @@ class BackendsManager:
         """
         return [name for name in self._registry.keys()]
 
+    @property
+    def loaded_backends(self) -> typing.List[Backend]:
+        """Every backend that this manager has made, in the order in which it made them.
+
+        Unlike the registry, the list survives :meth:`add_backends`: objects made before it
+        still work with the backends they have.
+        """
+        return list(self._loaded)
+
     def __init__(self, enabled_backends: typing.Optional[typing.Sequence[str]] = None):
         """Create an empty registry; ``enabled_backends`` is not used."""
         self._registry = {}
+        self._loaded = []
 
     def _initialize_backend(
         self, enabled_backends: typing.Optional[typing.Sequence[str]] = None
@@ -1175,6 +1213,7 @@ class BackendsManager:
             new_status = BackendStatusLoaded(
                 instance=self._known_backends[backend_name]()
             )
+            self._loaded.append(new_status.instance)
         except BackendUnavailableException as e:
             new_status = BackendStatusUnavailable(reason=e)
 

@@ -114,3 +114,13 @@ class GBTJaxBackend(Backend, GBTBackend):
     def _check_module_installed(*args, **kwargs):
         """No-op: there is no plugin module to check."""
         return None
+
+    def synchronize(self, devices=None):
+        """Wait until JAX has computed every array that is still in use, on all its devices.
+
+        Args:
+            devices: Not used: an array knows its device.
+        """
+        import jax
+
+        jax.block_until_ready(jax.live_arrays())
