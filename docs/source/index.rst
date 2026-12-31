@@ -8,6 +8,7 @@
    user/gpubackendtools
    user/parallelbase
    user/interpolate
+   user/stagetimer
    user/globals
 
 .. toctree::
