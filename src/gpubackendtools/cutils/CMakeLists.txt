@@ -47,7 +47,6 @@ if(GBT_WITH_CPU)
   # interp needs to link against LAPACKE. USe the following method to detect
   # it and obtain ${GBT_LAPACKE_LIBS}. In case of failure, it will stop the
   # processing execution.
-  enable_language(Fortran)
   get_lapacke()
 
   add_library(gpubackendtools_cpu_interp_static STATIC Interpolate.cxx)

@@ -6,7 +6,15 @@
 cmake_minimum_required(VERSION 3.23...3.31)
 
 # ---- Main project definition ----
-project(gpubackendtools VERSION ${SKBUILD_PROJECT_VERSION} LANGUAGES CXX Fortran) #@ADD_CUDA_HERE
+project(gpubackendtools VERSION ${SKBUILD_PROJECT_VERSION} LANGUAGES CXX) #@ADD_CUDA_HERE
+
+# A Fortran compiler is only needed to compile LAPACK, when it is not installed. If there is one,
+# its link directories also help to find libgfortran (GBT_LAPACKE_EXTRA_LIBS below).
+include(CheckLanguage)
+check_language(Fortran)
+if(CMAKE_Fortran_COMPILER)
+  enable_language(Fortran)
+endif()
 
 # ---- Find required dependencies ----
 find_package(Python COMPONENTS Interpreter Development.Module NumPy REQUIRED)
@@ -110,9 +118,8 @@ include(CheckLinkerFlag)
 set(DEFAULT_EXTRA_LIBS "")
 set(DEFAULT_EXTRA_LINK_DIRS "")
 
-# Preferred path: the Fortran language is already enabled by the top-level
-# project(... LANGUAGES CXX Fortran) call, so CMake has probed the Fortran
-# compiler and populated CMAKE_Fortran_IMPLICIT_LINK_{DIRECTORIES,LIBRARIES}
+# Preferred path: if there is a Fortran compiler, the language is enabled
+# above, so CMake has probed the compiler and populated CMAKE_Fortran_IMPLICIT_LINK_{DIRECTORIES,LIBRARIES}
 # with exactly the directories/libs the Fortran driver would use. That is
 # the authoritative answer; -lgfortran alone under clang++ does not otherwise
 # see Homebrew gcc's runtime dir on Apple Silicon.
