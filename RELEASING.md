@@ -26,6 +26,9 @@ hyphen. A tag that differs from the package version stops the workflow at once.
    `python tools/smoke_cpu.py`.
 6. **Write the release page:** `gh release create v0.2.0b1 --verify-tag --prerelease --generate-notes`.
    This also publishes the documentation, after an approval of its own.
+7. **Merge `main` back into `spline`,** so that versions there count from the new tag. `install.sh` of
+   lisa-analysis-tools builds this branch. Until it has the tag, the version is 0.1.1, which the other
+   packages refuse as soon as they ask for 0.2.0b1.
 
 `gpubackendtools` comes first; lisaanalysistools, BBHx, GBGPU and Eryn are built against it.
 
