@@ -15,6 +15,9 @@ description = "GPU Backend Tools"
 
 readme = "README.md"
 
+# In the published wheels also LICENSES_bundled*.txt: publish.yml puts them there from tools/licenses/
+license-files = ["LICENSE*"]
+
 authors = [
   { name = "Michael Katz", email = "mikekatz04@gmail.com" },
 ]
@@ -131,6 +134,8 @@ sdist.exclude = [
   "src/gpubackendtools/_editable.py",
   "src/gpubackendtools/tests/base.py",
   "src/gpubackendtools/git_version.py.in",
+  # The licences of libraries that only the wheels hold
+  "tools/licenses/",
 ]
 
 wheel.exclude = [
