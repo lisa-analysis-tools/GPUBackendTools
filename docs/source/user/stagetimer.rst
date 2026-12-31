@@ -41,7 +41,7 @@ One switch serves the whole process:
    * - ``"on"``
      - The time on the host. A GPU works while the host goes on, so the time of a kernel counts
        for the stage in which somebody waits for its result.
-     - two or three microseconds
+     - a few microseconds
    * - ``"exact"``
      - The time with that of its own kernels: every stage waits for the GPUs when it opens and
        when it closes.
