@@ -28,6 +28,7 @@ whose change it is, as on GitHub.
 
 ### Changed
 
+- A new README, and a tutorial that starts with the splines.
 - `has_backend("gbt_cuda")` and `has_backend("gbt_gpu")` answer, as `get_backend` does. They raised a
   `ValueError`.
 - `from gpubackendtools import *` works. `__all__` named four things that were not there.
