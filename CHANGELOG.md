@@ -29,6 +29,9 @@ whose change it is, as on GitHub.
 ### Changed
 
 - A new README, and a tutorial that starts with the splines.
+- The error for a GPU that cannot be used has the reason in its last line, and names the package whose
+  GPU code is missing. It always named `gpubackendtools-cuda12x`, also for the other packages.
+- Errors about the shapes of a spline say which shape is needed.
 - `has_backend("gbt_cuda")` and `has_backend("gbt_gpu")` answer, as `get_backend` does. They raised a
   `ValueError`.
 - `from gpubackendtools import *` works. `__all__` named four things that were not there.

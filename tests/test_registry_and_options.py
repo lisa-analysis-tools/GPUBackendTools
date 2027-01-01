@@ -1,14 +1,26 @@
 """The backend lookups, the options, and what ``from gpubackendtools import *`` brings."""
 
 import os
+import re
 import subprocess
 import sys
+import textwrap
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import gpubackendtools
 from gpubackendtools import exceptions
-from gpubackendtools.gpubackendtools import BackendMethods, Cuda11xBackend, CpuBackend
+from gpubackendtools.gpubackendtools import (
+    BackendAccessException,
+    BackendMethods,
+    BackendsManager,
+    BackendStatusUnloaded,
+    CpuBackend,
+    Cuda11xBackend,
+    Cuda12xBackend,
+    MissingDependencies,
+)
 from gpubackendtools.utils.config import Configuration
 
 
@@ -44,6 +56,61 @@ class LoaderTest(unittest.TestCase):
     def test_the_abstract_loader_says_so(self):
         with self.assertRaises(NotImplementedError):
             CpuBackend.cpu_methods_loader()
+
+
+class MessagesTest(unittest.TestCase):
+    """What somebody reads who asks for a GPU that is not there."""
+
+    def check(self, module):
+        return Cuda12xBackend.check_cuda_backend("cuda12x", module, (12, 0), (13, 0), None)
+
+    def test_a_missing_plug_in_is_called_by_its_own_name(self):
+        for module, package in (
+            ("absent_backend_cuda12x", "absent-cuda12x"),
+            ("lisatools_backend_absent", "lisaanalysistools-cuda12x"),
+            ("gbt_backend_absent", "gpubackendtools-cuda12x"),
+        ):
+            with self.subTest(module=module), self.assertRaises(MissingDependencies) as caught:
+                self.check(module)
+            self.assertIn(f"pip install {package}", str(caught.exception))
+            self.assertIn("nvcc", str(caught.exception))
+
+    def test_the_last_line_has_the_reason(self):
+        class Absent(Cuda12xBackend):
+            _name = "absent_cuda12x"
+            _backend_name = "absent_backend_cuda12x"
+
+            @staticmethod
+            def cuda12x_module_loader():
+                raise AssertionError("not reached")
+
+        manager = BackendsManager.__new__(BackendsManager)
+        manager._known_backends = {"absent_cuda12x": Absent}
+        manager._registry = {"absent_cuda12x": BackendStatusUnloaded()}
+        for lookup in (manager.get_backend, lambda name: manager.get_first_backend([name])):
+            with self.assertRaisesRegex(BackendAccessException, "GPU code of absent for CUDA 12"):
+                lookup("absent_cuda12x")
+
+
+class PackageOfOnesOwnTest(unittest.TestCase):
+    """The code on the page "Backends and the Registry" runs, with a plug-in made of Python."""
+
+    def test_the_page(self):
+        page = Path(__file__).parents[1] / "docs/source/user/gpubackendtools.rst"
+        blocks = re.findall(r"^\.\. code-block:: python\n\n((?:    .*\n|\n)+)", page.read_text(), re.M)
+
+        code = "\n".join(textwrap.dedent(block) for block in blocks)
+        script = (
+            "import sys, types\n"
+            "plugin, ext = types.ModuleType('mypkg_backend_cpu'), types.ModuleType('mypkg_backend_cpu.ext')\n"
+            "ext.compute = lambda x: 2 * x\n"
+            "plugin.ext = ext\n"
+            "sys.modules.update({'mypkg_backend_cpu': plugin, 'mypkg_backend_cpu.ext': ext})\n"
+            + code
+            + "\nassert list(Doubler()([1, 2])) == list(Doubler('cpu')([1, 2])) == [2, 4]\n"
+        )
+        done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 class OptionsTest(unittest.TestCase):

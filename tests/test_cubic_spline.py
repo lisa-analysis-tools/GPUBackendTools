@@ -131,6 +131,15 @@ class SpacingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "have to increase"):
             self.spline(np.array([x, np.roll(x, 3)]))
 
+    def test_wrong_shapes_say_what_to_do(self):
+        x, y = np.linspace(0.0, 1.0, 20), np.zeros((3, 20))
+        with self.assertRaisesRegex(ValueError, r"np\.tile"):
+            CubicSplineInterpolant(x, y, force_backend="cpu")
+        with self.assertRaisesRegex(ValueError, r"x\[None, :\]"):
+            CubicSplineInterpolant(x, y[0], force_backend="cpu")
+        with self.assertRaisesRegex(ValueError, r"\(3, 'number'\), not \(5,\)"):
+            CubicSplineInterpolant(np.tile(x, (3, 1)), y, force_backend="cpu")(x[:5])
+
     def test_no_warning_for_knots_below_zero(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error")

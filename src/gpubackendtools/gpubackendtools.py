@@ -59,6 +59,10 @@ class BackendNotInstalled(BackendUnavailableException):
     """
 
 
+# The name on PyPI, where it is not that of the plug-in module
+_PIP_NAMES = {"gbt": "gpubackendtools", "lisatools": "lisaanalysistools", "few": "fastemriwaveforms"}
+
+
 class MissingDependencies(BackendUnavailableException):
     """Exception raised when the backend has missing dependencies.
 
@@ -91,13 +95,13 @@ class MissingDependencies(BackendUnavailableException):
         message = super().__str__()
         if self.pip_deps:
             message += """
-    If you are using gpubackendtools in an environment managed using pip, run:
+    If you installed with pip, run:
         $ pip install {}
 
 """.format(", ".join(self.pip_deps))
         if self.conda_deps:
             message += """
-    If you are using gpubackendtools in an environment managed using conda, run:
+    If you installed with conda, run:
         $ conda install {}
 
 """.format(", ".join(self.conda_deps))
@@ -660,8 +664,8 @@ class _CudaBackend(Backend):
             BackendMethods: The table returned by ``module_loader``.
 
         Raises:
-            MissingDependencies: Plugin module missing (the pip hint always names
-                ``gpubackendtools-cuda<N>x``), CuPy unusable, or shared libraries missing.
+            MissingDependencies: Plugin module missing, CuPy unusable, or shared libraries
+                missing.
             MissingDriver: Driver CUDA version outside ``[cuda_min, cuda_max)``.
             SoftwareException: CuPy or NVML failures.
             BackendUnavailableException: ``module_loader`` still failing at the last step.
@@ -671,9 +675,13 @@ class _CudaBackend(Backend):
         try:
             cls._check_module_installed(name, backend_module_name)
         except BackendNotInstalled as e:
+            package = backend_module_name.split("_backend_")[0]
+            package = _PIP_NAMES.get(package, package)
             raise MissingDependencies(
-                "GPUBACKENDTOOLS CUDA plugin is missing.",
-                pip_deps=["gpubackendtools-cuda{}x".format(cuda_min[0])],
+                f"The GPU code of {package} for CUDA {cuda_min[0]} is missing (the module "
+                f"{backend_module_name}). If you compiled {package} yourself, compile it again "
+                "where NVIDIA's compiler `nvcc` is found.",
+                pip_deps=[f"{package}-cuda{cuda_min[0]}x"],
                 conda_deps=[],
             ) from e
 
@@ -1206,9 +1214,7 @@ class BackendsManager:
             )
         if isinstance(status, BackendStatusUnavailable):
             raise BackendAccessException(
-                "Backend '{}' is unavailable. See previous error messages.".format(
-                    backend_name
-                )
+                "Backend '{}' is unavailable: {}".format(backend_name, status.reason)
             ) from status.reason
 
         assert isinstance(status, BackendStatusLoaded)
@@ -1295,8 +1301,9 @@ class BackendsManager:
         from .exceptions import ExceptionGroup
 
         raise BackendAccessException(
-            "Could not access any of the following backends which are either disabled or unavailable: {}".format(
-                ", ".join(backends)
+            "None of these backends can be used: {}. {}".format(
+                ", ".join(backends),
+                "; ".join(str(reason).split("\n")[0].split(". ")[0] for reason in reasons),
             )
         ) from ExceptionGroup(
             "The backends were not available for following reasons.", reasons

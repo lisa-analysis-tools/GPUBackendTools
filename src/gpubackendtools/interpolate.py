@@ -185,7 +185,9 @@ class CubicSplineInterpolant(GBTBackendConsumer):
         if x.ndim == 1 or y_all.ndim == 1:
             if x.ndim != 1 or y_all.ndim != 1:
                 raise ValueError(
-                    "If providing flattened x and y_all, need to both be flattened."
+                    "x and y_all need the same shape, one row for each curve. Here they have "
+                    f"{x.shape} and {y_all.shape}. If all curves have the same knots, repeat them: "
+                    "np.tile(x, (number of curves, 1))."
                 )
             if len(x) != len(y_all):
                 raise ValueError("x and y must have same length.")
@@ -195,7 +197,8 @@ class CubicSplineInterpolant(GBTBackendConsumer):
                 or ninterps is None
             ):
                 raise ValueError(
-                    "If providing flattened arrays, need to provide dimensional information: length, ninterps."
+                    "x and y_all have one axis. For one curve, write x[None, :] and y_all[None, :]. For "
+                    "several curves in one long array, give length (knots of a curve) and ninterps (curves)."
                 )
 
             if len(x) != length * ninterps:
@@ -213,7 +216,10 @@ class CubicSplineInterpolant(GBTBackendConsumer):
         else:
             # assumes last dimension is length
             if x.shape != y_all.shape:
-                raise ValueError("x and y must have the same shape with the final dimension being the length of the spline.")
+                raise ValueError(
+                    "x and y_all need the same shape, and the last axis has the knots of one curve. "
+                    f"Here they have {x.shape} and {y_all.shape}."
+                )
             
             # arrays are shaped
             self.reshape_shape = x.shape
@@ -476,7 +482,10 @@ class CubicSplineInterpolant(GBTBackendConsumer):
         input_shape = x_new.shape
         if ind_interps is None:
             if not x_new.shape[:-1] == self.reshape_shape[:-1]:
-                raise ValueError("Must add ind_interps if x_new is not same shape (except for the last axis) as the input x array.")
+                raise ValueError(
+                    f"x_new needs one row for each curve: the shape {self.reshape_shape[:-1] + ('number',)}, "
+                    f"not {x_new.shape}. To evaluate some of the curves only, name them with ind_interps."
+                )
             
             ind_interps = self.xp.arange(self.ninterps)
             
