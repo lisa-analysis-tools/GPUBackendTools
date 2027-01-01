@@ -25,6 +25,10 @@ whose change it is, as on GitHub.
 - The C++ and CUDA headers come with the package: `gpubackendtools.get_include()` and
   `gpubackendtools.get_cmake_module_path()`.
 - Objects that hold a backend can be pickled and copied.
+- `gpubackendtools.stagetimer` measures the named stages of a computation: `with stage("name"):`. One
+  switch turns it on for every package of the family, with or without a wait for the GPUs. It started
+  as the timer of the TDI-on-the-fly response in lisatools. (`Majoburo`)
+- `Backend.synchronize()` waits until the GPUs have done their work.
 
 ### Changed
 
