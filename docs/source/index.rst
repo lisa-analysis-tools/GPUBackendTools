@@ -2,19 +2,19 @@
    :parser: myst_parser.sphinx_
 
 .. toctree::
-   :maxdepth: 4
-   :caption: Documentation:
-
-   user/gpubackendtools
-   user/parallelbase
-   user/interpolate
-   user/globals
-
-.. toctree::
-   :maxdepth: 4
+   :maxdepth: 1
    :caption: Tutorial:
 
    GPUBackendTools_tutorial
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Documentation:
+
+   user/interpolate
+   user/parallelbase
+   user/gpubackendtools
+   user/globals
 
 .. toctree::
    :maxdepth: 1

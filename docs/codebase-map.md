@@ -258,8 +258,8 @@ importable `gbt_backend_<flavor>.interp` module (the LAT/GBGPU/BBHx loaders impo
   (OrbitsWrap, CubicSplineWrap, ...) requires every separately-built wheel to embed the same
   nanobind internals ABI. Bump in ONE sprint-wide PR only." The project migrated pybind11 →
   nanobind at Phase 3M; `gbt_binding.cxx`/`.hpp` are nanobind (`#include <nanobind/...>`,
-  `NB_MODULE`). (Some docstrings/comments, e.g. in `tests/test_cubic_spline.py` and the
-  tutorial notebook, still say "pybind11".)
+  `NB_MODULE`). (Some comments, e.g. in `tests/test_cubic_spline.py`,
+  still say "pybind11".)
 - **Deepcopy/pickle safety**: don't cache `self.xp = cp` as a plain attribute anywhere in an
   object that might enter a settings tree; use the `xp` *property* pattern (§5). `Backend`
   instances are deepcopy/pickle-safe via `__reduce__`/`__deepcopy__`/`__copy__` as of 2026-07-07
