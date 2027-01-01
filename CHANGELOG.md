@@ -29,6 +29,7 @@ whose change it is, as on GitHub.
 ### Changed
 
 - A new README, and a tutorial that starts with the splines.
+- `interpolate.py` is under the Apache licence, like the rest of the package. Its header still named the GPL.
 - The error for a GPU that cannot be used has the reason in its last line, and names the package whose
   GPU code is missing. It always named `gpubackendtools-cuda12x`, also for the other packages.
 - Errors about the shapes of a spline say which shape is needed.
