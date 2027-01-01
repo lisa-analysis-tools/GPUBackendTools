@@ -55,20 +55,20 @@ class CubicSplineSegment{
     double eval_single_derivative(double x_new)
     {
         double dx = x_new - x0;
-        double out = c1+ c2 * dx + c3 * dx * dx;
+        double out = c1 + 2.0 * c2 * dx + 3.0 * c3 * dx * dx;
         return out;
     };
     CUDA_DEVICE
     double eval_double_derivative(double x_new)
     {
         double dx = x_new - x0;
-        double out = c2 + c3 * dx;
+        double out = 2.0 * c2 + 6.0 * c3 * dx;
         return out;
     };
     CUDA_DEVICE
     double eval_triple_derivative(double x_new)
     {
-        double out = c3;
+        double out = 6.0 * c3;
         return out;
     };
 };
