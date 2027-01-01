@@ -125,7 +125,7 @@ jobs:
     needs:
       - build_doc
       - select
-    if: needs.select.outputs.publish == 'true'
+    if: github.repository == 'lisa-analysis-tools/GPUBackendTools' && needs.select.outputs.publish == 'true'
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

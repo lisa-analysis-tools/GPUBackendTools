@@ -38,25 +38,11 @@ import pickle
 import types
 import typing
 import abc
-from .exceptions import GPUBACKENDTOOLSException
-
-
-class BackendUnavailableException(GPUBACKENDTOOLSException):
-    """Exception raised when the backend is not available.
-
-    This is the class :meth:`BackendsManager._try_loading_backend` catches to mark a backend
-    :class:`BackendStatusUnavailable`; backend constructors and loaders signal "cannot load
-    here" by raising it (or a subclass). It is a different class from
-    :class:`gpubackendtools.exceptions.BackendUnavailableException`, which the manager does
-    NOT catch.
-    """
-
-
-class BackendNotInstalled(BackendUnavailableException):
-    """Exception raised when the backend plugin module cannot be imported.
-
-    Raised by :meth:`Backend._check_module_installed`.
-    """
+from .exceptions import (
+    BackendNotInstalled,
+    BackendUnavailableException,
+    GPUBACKENDTOOLSException,
+)
 
 
 class MissingDependencies(BackendUnavailableException):
@@ -408,7 +394,7 @@ class CpuBackend(Backend, abc.ABC):
         """Import the CPU plugin module and return the backend method table.
 
         Must be overridden. Implementations raise
-        :class:`gpubackendtools.gpubackendtools.BackendUnavailableException` (or a
+        :class:`gpubackendtools.exceptions.BackendUnavailableException` (or a
         subclass) when the module cannot be loaded, so the manager records the backend as
         unavailable.
 
@@ -560,7 +546,8 @@ class _CudaBackend(Backend):
         """Try to load a set of Nvidia dynamic libraries with ``ctypes``.
 
         Each library is tried first by soname (system search path), then from the
-        ``nvidia/<module_name>/lib/`` directory of the ``nvidia-*`` pip wheels.
+        ``nvidia/<module_name>/lib/`` directory of the ``nvidia-*`` pip wheels. These wheels
+        share the namespace package ``nvidia``, which has a ``__path__`` but no ``__file__``.
 
         Args:
             libs: Libraries to load.
@@ -576,31 +563,26 @@ class _CudaBackend(Backend):
         from .exceptions import ExceptionGroup
 
         try:
-            nvidia_root = pathlib.Path(
-                importlib.import_module("nvidia").__file__
-            ).parent
+            nvidia_roots = [
+                pathlib.Path(path) for path in importlib.import_module("nvidia").__path__
+            ]
         except ModuleNotFoundError:
-            nvidia_root = None
+            nvidia_roots = []
 
         failed_idx: typing.List[int] = []
         exceptions = []
         for idx, lib in enumerate(libs):
-            try:
-                ctypes.cdll.LoadLibrary(lib.soname)
-                continue
-            except OSError as e:
-                exceptions.append(e)
-
-            try:
-                if nvidia_root is not None:
-                    ctypes.cdll.LoadLibrary(
-                        nvidia_root / lib.module_name / "lib" / lib.soname
-                    )
-                    continue
-            except OSError as e:
-                exceptions.append(e)
-
-            failed_idx.append(idx)
+            candidates = [lib.soname] + [
+                str(root / lib.module_name / "lib" / lib.soname) for root in nvidia_roots
+            ]
+            for candidate in candidates:
+                try:
+                    ctypes.cdll.LoadLibrary(candidate)
+                    break
+                except OSError as e:
+                    exceptions.append(e)
+            else:
+                failed_idx.append(idx)
 
         if failed_idx:
             raise MissingDependencies(
@@ -644,7 +626,7 @@ class _CudaBackend(Backend):
         6. if that fails and ``dynlib_loader`` is given, preload the NVIDIA shared libraries
            with it and call ``module_loader()`` a last time.
 
-        Only :class:`gpubackendtools.gpubackendtools.BackendUnavailableException` raised by
+        Only :class:`gpubackendtools.exceptions.BackendUnavailableException` raised by
         ``module_loader`` triggers the fallback steps; any other exception propagates.
 
         Args:
@@ -749,7 +731,7 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
         """Import the CUDA 11.x plugin module and return the backend method table.
 
         Must be overridden; raise
-        :class:`gpubackendtools.gpubackendtools.BackendUnavailableException` on failure.
+        :class:`gpubackendtools.exceptions.BackendUnavailableException` on failure.
 
         Returns:
             BackendMethods: The package's method table with ``xp=cupy``.
@@ -843,7 +825,7 @@ class Cuda12xBackend(_CudaBackend, abc.ABC):
         """Import the CUDA 12.x plugin module and return the backend method table.
 
         Must be overridden; raise
-        :class:`gpubackendtools.gpubackendtools.BackendUnavailableException` on failure.
+        :class:`gpubackendtools.exceptions.BackendUnavailableException` on failure.
 
         Returns:
             BackendMethods: The package's method table with ``xp=cupy``.
@@ -937,7 +919,7 @@ class Cuda13xBackend(_CudaBackend, abc.ABC):
         """Import the CUDA 13.x plugin module and return the backend method table.
 
         Must be overridden; raise
-        :class:`gpubackendtools.gpubackendtools.BackendUnavailableException` on failure.
+        :class:`gpubackendtools.exceptions.BackendUnavailableException` on failure.
 
         Returns:
             BackendMethods: The package's method table with ``xp=cupy``.
@@ -948,8 +930,11 @@ class Cuda13xBackend(_CudaBackend, abc.ABC):
     def cuda13x_dynlib_loader():
         """Preload the CUDA 13 shared libraries (Linux only; a no-op elsewhere).
 
-        Loads ``libcudart``, ``libcublas``, ``libnvJitLink``, ``libcusparse`` and ``libnvrtc``
-        ``.so.13`` from the system search path or the ``nvidia-*-cu13`` pip wheels.
+        Loads ``libcudart.so.13``, ``libcublas.so.13``, ``libnvJitLink.so.13``,
+        ``libcusparse.so.12`` and ``libnvrtc.so.13`` from the system search path or the
+        ``nvidia-*`` pip wheels. For CUDA 13 the names of these wheels have no ``-cu13``
+        ending, all of them install into ``nvidia/cu13/lib/``, and cuSPARSE still has the
+        major version 12.
 
         Raises:
             MissingDependencies: If a library cannot be loaded.
@@ -960,32 +945,32 @@ class Cuda13xBackend(_CudaBackend, abc.ABC):
             cuda13x_solibs = [
                 _CudaBackend.NvidiaSoLib(
                     soname="libcudart.so.13",
-                    module_name="cuda_runtime",
-                    pip_pkg="nvidia-cuda-runtime-cu13",
+                    module_name="cu13",
+                    pip_pkg="nvidia-cuda-runtime",
                     conda_pkg=None,
                 ),
                 _CudaBackend.NvidiaSoLib(
                     soname="libcublas.so.13",
-                    module_name="cublas",
-                    pip_pkg="nvidia-cublas-cu13",
+                    module_name="cu13",
+                    pip_pkg="nvidia-cublas",
                     conda_pkg=None,
                 ),
                 _CudaBackend.NvidiaSoLib(
                     soname="libnvJitLink.so.13",
-                    module_name="nvjitlink",
-                    pip_pkg="nvidia-nvjitlink-cu13",
+                    module_name="cu13",
+                    pip_pkg="nvidia-nvjitlink",
                     conda_pkg=None,
                 ),
                 _CudaBackend.NvidiaSoLib(
-                    soname="libcusparse.so.13",
-                    module_name="cusparse",
-                    pip_pkg="nvidia-cusparse-cu13",
+                    soname="libcusparse.so.12",
+                    module_name="cu13",
+                    pip_pkg="nvidia-cusparse",
                     conda_pkg=None,
                 ),
                 _CudaBackend.NvidiaSoLib(
                     soname="libnvrtc.so.13",
-                    module_name="cuda_nvrtc",
-                    pip_pkg="nvidia-cuda-nvrtc-cu13",
+                    module_name="cu13",
+                    pip_pkg="nvidia-cuda-nvrtc",
                     conda_pkg=None,
                 ),
             ]
@@ -1147,7 +1132,7 @@ class BackendsManager:
 
         If current status is different from UNLOADED, return it directly. Otherwise the
         backend class is instantiated; a
-        :class:`gpubackendtools.gpubackendtools.BackendUnavailableException` is recorded as
+        :class:`gpubackendtools.exceptions.BackendUnavailableException` is recorded as
         :class:`BackendStatusUnavailable`, any other exception propagates to the caller.
 
         Args:
