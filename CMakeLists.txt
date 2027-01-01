@@ -55,6 +55,11 @@ set(GBT_CUDA_ARCH "native"
           CMAKE_CUDA_ARCHITECTURES).")
 set_property(GLOBAL APPEND PROPERTY GBT_OPTION_NAMES GBT_CUDA_ARCH)
 
+# GBT_CUDA_LTO optimizes the GPU code across source files: see enable_device_lto
+# in src/gpubackendtools/cutils/cmake_functions.cmake.
+option(GBT_CUDA_LTO "Link-time optimization of the GPU code" OFF)
+set_property(GLOBAL APPEND PROPERTY GBT_OPTION_NAMES GBT_CUDA_LTO)
+
 set(GBT_MARCH "native"
     CACHE STRING "Value of the -march compiler option if supported by compiler")
 set_property(GLOBAL APPEND PROPERTY GBT_OPTION_NAMES GBT_MARCH)

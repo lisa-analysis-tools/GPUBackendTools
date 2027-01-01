@@ -376,6 +376,45 @@ function(apply_cpu_backend_common_options libname pkg_name pkg_install is_static
                              PRIVATE NPY_NO_DEPRECATED_API=NPY_1_9_API_VERSION)
 endfunction()
 
+# enable_device_lto
+# -----------------
+#
+# Link-time optimization of the GPU code of a target. Every .cu file is compiled
+# on its own (CUDA_SEPARABLE_COMPILATION), and without this nothing is inlined
+# from one file into another. With it nvcc also keeps an intermediate form of
+# each file (lto_XX) and optimizes all of them together in the device link (-dlto).
+# The price is a longer device link.
+#
+# Call it after CUDA_ARCHITECTURES is set. CMake leaves this optimization out
+# without a message if that property is "native", "all" or "all-major", so these
+# are replaced by the architectures that they stand for.
+#
+# Usage example: enable_device_lto(gbt_gpu_pymatmul)
+function(enable_device_lto target_name)
+  if(CMAKE_VERSION VERSION_LESS 3.25)
+    message(FATAL_ERROR "Link-time optimization of GPU code needs CMake 3.25.")
+  endif()
+  get_target_property(archs ${target_name} CUDA_ARCHITECTURES)
+  if(archs STREQUAL "native")
+    set(archs ${CMAKE_CUDA_ARCHITECTURES_NATIVE})
+  elseif(archs STREQUAL "all")
+    set(archs ${CMAKE_CUDA_ARCHITECTURES_ALL})
+  elseif(archs STREQUAL "all-major")
+    set(archs ${CMAKE_CUDA_ARCHITECTURES_ALL_MAJOR})
+  endif()
+  if(NOT archs)
+    message(FATAL_ERROR "Link-time optimization of ${target_name}: there is no GPU \
+here to take the architecture from. Name it, for example 80 or \"80;90\".")
+  endif()
+  set_target_properties(
+    ${target_name} PROPERTIES CUDA_ARCHITECTURES "${archs}"
+                              INTERPROCEDURAL_OPTIMIZATION ON)
+  # The property is also meant for the host compiler: leave that one as it was.
+  target_compile_options(${target_name}
+                         PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-lto>)
+  target_link_options(${target_name} PRIVATE $<HOST_LINK:-fno-lto>)
+endfunction()
+
 # apply_gpu_backend_common_options
 # --------------------------------
 #
@@ -391,6 +430,7 @@ endfunction()
 # * Disable NumPy deprecated API
 # * Ensures the target links against CUDA libraries (cuBLAS, cuSPARSE, ...)
 # * Defines the CUDA_ARCHITECTURE property
+# * Turns on link-time optimization of the GPU code if HERE_CUDA_LTO is set
 #
 # Usage example: apply_gpu_backend_common_options(pymatmul)
 function(apply_gpu_backend_common_options libname pkg_name pkg_install is_static)
@@ -422,5 +462,8 @@ function(apply_gpu_backend_common_options libname pkg_name pkg_install is_static
   set_property(TARGET ${target_name} PROPERTY POSITION_INDEPENDENT_CODE ON)  # -fPic
   target_compile_definitions(${target_name} PUBLIC __CUDA_COMPILATION__) 
   set_target_properties(${target_name} PROPERTIES LINKER_LANGUAGE CUDA)
+  if(HERE_CUDA_LTO)
+    enable_device_lto(${target_name})
+  endif()
 
 endfunction()

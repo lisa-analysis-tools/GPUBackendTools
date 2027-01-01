@@ -4,6 +4,7 @@
 
 include(cmake_functions.cmake)
 set(HERE_CUDA_ARCH ${GBT_CUDA_ARCH})
+set(HERE_CUDA_LTO ${GBT_CUDA_LTO})
 
 # * * * * * * * * * * * * * * * * * * * * * * * * *
 # * * Helper functions to define backend option * *
