@@ -104,6 +104,39 @@ class CubicSplineTest(unittest.TestCase):
         self.assertTrue(np.allclose(_y_new, scipy_check))
 
 
+class SpacingTest(unittest.TestCase):
+    """The compiled code finds the place of a point from the spacing, without a search."""
+
+    def spline(self, x):
+        x = np.atleast_2d(x)
+        return CubicSplineInterpolant(x, np.sin(x), force_backend="cpu")
+
+    def test_the_three_kinds(self):
+        uneven = np.sort(np.random.default_rng(1).uniform(0.0, 1.0, 50))
+        for start, width in ((0.0, 1.0), (1e9, 1e6), (1e-3, 1e-7), (-5.0, 1e-4)):
+            with self.subTest(start=start, width=width):
+                self.assertEqual(self.spline(start + width * np.linspace(0, 1, 50)).spline_type, 1)
+                # close together is not the same as evenly spaced
+                self.assertEqual(self.spline(start + width * uneven).spline_type, 3)
+        for low in (1e-12, 1e-4, 1.0):
+            self.assertEqual(self.spline(low * np.logspace(0, 3, 50)).spline_type, 2)
+        # one uneven spline among even ones
+        both = np.array([np.linspace(0, 1, 50), uneven])
+        self.assertEqual(self.spline(both).spline_type, 3)
+
+    def test_knots_have_to_increase(self):
+        x = np.linspace(0.0, 1.0, 20)
+        with self.assertRaisesRegex(ValueError, "have to increase"):
+            self.spline(x[::-1])
+        with self.assertRaisesRegex(ValueError, "have to increase"):
+            self.spline(np.array([x, np.roll(x, 3)]))
+
+    def test_no_warning_for_knots_below_zero(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            self.spline(np.array([-1.0, -0.2, 0.0, 0.3, 2.0]))
+
+
 class SingleSplineFitTest(unittest.TestCase):
     """Test the per-spline Thomas and PCR device functions exposed via pybind11.
 

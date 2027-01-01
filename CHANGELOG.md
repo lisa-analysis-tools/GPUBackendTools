@@ -48,6 +48,9 @@ whose change it is, as on GitHub.
 
 ### Fixed
 
+- `CubicSplineInterpolant` refuses knots that decrease. It gave wrong numbers without an error.
+- Uneven knots with steps below about 1e-8, such as frequencies in Hz close together, counted as evenly
+  spaced, and the compiled code then looked in the wrong place.
 - A backend for CUDA 11 raised a `NotImplementedError` instead of loading. Not tested: there is no
   machine with CUDA 11 at hand.
 
