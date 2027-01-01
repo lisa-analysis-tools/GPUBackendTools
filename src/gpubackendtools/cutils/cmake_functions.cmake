@@ -407,7 +407,8 @@ function(enable_device_lto target_name)
   elseif(archs STREQUAL "all-major")
     set(archs ${CMAKE_CUDA_ARCHITECTURES_ALL_MAJOR})
   endif()
-  if(NOT archs)
+  # without a GPU CMake puts the text "No CUDA devices found." into the native ones
+  if(NOT "${archs}" MATCHES "^[0-9]")
     message(FATAL_ERROR "Link-time optimization of ${target_name}: there is no GPU \
 here to take the architecture from. Name it, for example 80 or \"80;90\".")
   endif()
