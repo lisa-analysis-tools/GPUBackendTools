@@ -238,20 +238,7 @@ class CubicSplineInterpolant(GBTBackendConsumer):
         self.y_flat = y_all
         self.x_flat = x.copy() if hasattr(x, "copy") else x
 
-        if self.xp.allclose((_diff := self.xp.diff(self.x, axis=-1)), _diff[..., 0][..., None]):
-            spline_type = CUBIC_SPLINE_LINEAR_SPACING
-        elif self.xp.allclose((_diff := self.xp.diff(self.xp.log10(self.x), axis=-1)), _diff[..., 0][..., None]):
-            spline_type = CUBIC_SPLINE_LOG10_SPACING
-        else:
-            spline_type = CUBIC_SPLINE_GENERAL_SPACING
-
-        self.spline_type = spline_type
-
-        if spline_type == CUBIC_SPLINE_LINEAR_SPACING:
-            assert self.xp.allclose(self.xp.diff(self.x_interp_shape, axis=-1), self.xp.diff(self.x_interp_shape, axis=-1)[:, 0][:, None])
-
-        elif spline_type == CUBIC_SPLINE_LOG10_SPACING:
-            assert self.xp.allclose(self.xp.diff(self.xp.log10(self.x_interp_shape), axis=-1), self.xp.diff(self.xp.log10(self.x_interp_shape), axis=-1)[:, 0][:, None])
+        self.spline_type = self._get_spacing()
 
         # Backend split: the C++ backends use in-place mutation of
         # c1/c2/c3 buffers (aliased with upper/diag/lower of the
@@ -325,6 +312,30 @@ class CubicSplineInterpolant(GBTBackendConsumer):
         ``(c1, c2, c3)``.
         """
         return self.backend.interpolate_wrap
+
+    def _get_spacing(self):
+        """How the knots are spaced: evenly, evenly in the logarithm, or in general.
+
+        The compiled code computes the place of a point from this, without a search. So knots count
+        as even only if their steps are the same up to 1e-5 and the rounding of the knots.
+
+        Raises:
+            ValueError: The knots of a spline decrease.
+        """
+        xp, knots = self.xp, self.x_interp_shape
+        if (xp.diff(knots, axis=-1) < 0.0).any():
+            raise ValueError("The knots of a spline have to increase. Here x[i + 1] < x[i] for at least one.")
+
+        def even(values):
+            steps = xp.diff(values, axis=-1)
+            rounding = 8 * np.finfo(float).eps * xp.abs(values).max(axis=-1, keepdims=True)
+            return (xp.abs(steps - steps[:, :1]) <= 1e-5 * xp.abs(steps[:, :1]) + rounding).all()
+
+        if even(knots):
+            return CUBIC_SPLINE_LINEAR_SPACING
+        if (knots[:, 0] > 0.0).all() and even(xp.log10(knots)):
+            return CUBIC_SPLINE_LOG10_SPACING
+        return CUBIC_SPLINE_GENERAL_SPACING
 
     @property
     def x(self):
