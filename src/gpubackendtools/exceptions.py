@@ -2,15 +2,13 @@
 
 :class:`GPUBACKENDTOOLSException` is the root of every ``gpubackendtools`` exception
 (catching it also catches the backend-loading exceptions of
-:mod:`gpubackendtools.gpubackendtools`). ``ExceptionGroup`` is re-exported (the builtin on
-Python >= 3.11, the ``exceptiongroup`` backport otherwise).
+:mod:`gpubackendtools.gpubackendtools`). ``ExceptionGroup`` is re-exported (the builtin,
+unless the ``exceptiongroup`` package is installed).
 
-Note:
-    :class:`BackendUnavailableException` and :class:`BackendNotInstalled` here are NOT the
-    classes of the same name in :mod:`gpubackendtools.gpubackendtools`. The backend
-    registry only catches the :mod:`gpubackendtools.gpubackendtools` ones when it marks a
-    backend unavailable; the ones defined here propagate out of
-    :func:`~gpubackendtools.globals.get_backend` / ``has_backend``.
+A backend constructor or loader says "cannot load here" by raising
+:class:`BackendUnavailableException` or a subclass, which the registry catches. The
+subclasses that carry installation hints (``MissingDependencies``, ``MissingDriver``, ...)
+are in :mod:`gpubackendtools.gpubackendtools`.
 """
 
 try:
@@ -28,16 +26,16 @@ class GPUBACKENDTOOLSException(Exception):
 class BackendUnavailableException(GPUBACKENDTOOLSException):
     """Exception raised when the backend is not available.
 
-    Not caught by the backend registry; see the module note and
-    :class:`gpubackendtools.gpubackendtools.BackendUnavailableException`.
+    :meth:`gpubackendtools.gpubackendtools.BackendsManager._try_loading_backend` catches it
+    and marks the backend :class:`~gpubackendtools.gpubackendtools.BackendStatusUnavailable`.
     """
-
-    pass
 
 
 class BackendNotInstalled(BackendUnavailableException):
-    """Exception raised when the backend has not been installed"""
-    pass
+    """Exception raised when the backend plugin module cannot be imported.
+
+    Raised by :meth:`gpubackendtools.gpubackendtools.Backend._check_module_installed`.
+    """
 
 
 class CudaException(GPUBACKENDTOOLSException):

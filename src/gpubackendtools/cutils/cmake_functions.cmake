@@ -347,6 +347,7 @@ endfunction()
 # * Installs the target in the CPU backend directory
 # * Ensures the target includes the NumPy header directory
 # * Disable NumPy deprecated API
+# * Applies the CXX_MARCH property of the project target, if it is set
 #
 # Usage example: apply_cpu_backend_common_options(pymatmul)
 function(apply_cpu_backend_common_options libname pkg_name pkg_install is_static)
@@ -367,9 +368,6 @@ function(apply_cpu_backend_common_options libname pkg_name pkg_install is_static
   get_target_property(GBT_CXX_MARCH_OPT ${pkg_install} CXX_MARCH)
   if(GBT_CXX_MARCH_OPT)
     target_compile_options(${target_name} PRIVATE "${GBT_CXX_MARCH_OPT}")
-  endif()
-  if (NOT ${APPLE})
-    target_compile_options(${target_name} PRIVATE -mno-avx512f)
   endif()
   target_include_directories(${target_name} PRIVATE ${Python_NumPy_INCLUDE_DIR})
   target_compile_definitions(${target_name}

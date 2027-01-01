@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`gpubackendtools` (imported as `gpubackendtools`) is the **backend dispatch framework** that downstream LISA/GW packages (e.g. `lisaanalysistools`, `fastemriwaveforms`) use to select between CPU (NumPy), CUDA (CuPy) and JAX implementations of native code at runtime. It is itself a hybrid Python / C++ / CUDA project built with `scikit-build-core` and CMake. Python ≥ 3.10 is required.
+`gpubackendtools` (imported as `gpubackendtools`) is the **backend dispatch framework** that downstream LISA/GW packages (e.g. `lisaanalysistools`, `fastemriwaveforms`) use to select between CPU (NumPy), CUDA (CuPy) and JAX implementations of native code at runtime. It is itself a hybrid Python / C++ / CUDA project built with `scikit-build-core` and CMake. Python ≥ 3.12 is required.
 
 The package owns two responsibilities:
 1. **Backend selection / loading machinery** — abstract `Backend`, `BackendsManager`, `Globals` singleton, the `BackendConsumer` class downstream code subclasses, and helpers (`get_backend`, `has_backend`, `pointer_adjust`, `wrapper`).
@@ -24,11 +24,11 @@ pip install -e '.[testing]'
 pip install .
 ```
 
-Build behavior is controlled by the CMake option `GBT_WITH_GPU` (`AUTO` / `ON` / `OFF` / `ONLY` / `BARE`). On `AUTO` (default), the GPU backend is built only if `nvcc` and the CUDA toolkit are found. CUDA architectures are controlled by `GBT_CUDA_ARCH` (default `native`). Override via `pip install --config-settings=cmake.define.GBT_WITH_GPU=ON .` etc.
+Build behavior is controlled by the CMake option `GBT_WITH_GPU` (`AUTO` / `ON` / `OFF` / `ONLY` / `BARE`). On `AUTO` (default), the GPU backend is built only if `nvcc` and the CUDA toolkit are found. CUDA architectures are controlled by `GBT_CUDA_ARCH` (default `native`), the CPU's instruction set by `GBT_MARCH` (`native` by default; `portable` for wheels, x86-64-v2 on x86-64). Override via `pip install --config-settings=cmake.define.GBT_WITH_GPU=ON .` etc.
 
 LAPACKE is required for the CPU backend. `GBT_LAPACKE_DETECT_WITH` (`AUTO`/`CMAKE`/`PKGCONFIG`/`DISABLE`) chooses how to find a system install; `GBT_LAPACKE_FETCH` (`AUTO`/`ON`/`OFF`) controls whether sources are downloaded and built. `GBT_LAPACKE_EXTRA_LIBS` defaults to `gfortran` when linkable — set explicitly if linker complains about missing Fortran symbols.
 
-The CUDA plugin wheels are `gpubackendtools-cuda11x`, `-cuda12x`, `-cuda13x` (built with `GBT_WITH_GPU=ONLY`; this repo's `.github/workflows/publish.yml` builds only the main sdist + wheel). Each ships a `gbt_backend_cudaXXx` Python module that the main package imports lazily, on the backend's first lookup. The CPU module `gbt_backend_cpu` is built into the main wheel.
+The CUDA plugin wheels are `gpubackendtools-cuda11x`, `-cuda12x`, `-cuda13x` (built with `GBT_WITH_GPU=ONLY`; `.github/workflows/publish.yml` builds the 12x and 13x ones, the CPU wheels and the sdist, and publishes them for a tag, see `RELEASING.md`; there is no 11x wheel, because `Cuda11xBackend` cannot finish loading). Each ships a `gbt_backend_cudaXXx` Python module that the main package imports lazily, on the backend's first lookup. The CPU module `gbt_backend_cpu` is built into the main wheel.
 
 ## Testing
 
@@ -45,6 +45,8 @@ python -m unittest tests.test_cubic_spline.CubicSplineTest.test_cubic_spline
 ```
 
 The `[testing]` extras (`matplotlib`) must be installed.
+
+`tools/` checks built wheels: `smoke_cpu.py` and `smoke_cuda.py` an installed one, `check_wheels.py` the files. The release workflow runs all three.
 
 ## Lint / Format
 
@@ -66,7 +68,7 @@ A **backend** = `(xp, native_methods)` where `xp` is `numpy`, `cupy` or `jax.num
 - **Class hierarchy** (`src/gpubackendtools/gpubackendtools.py`):
   - `Backend` (abstract) → `CpuBackend`, `Cuda11xBackend`, `Cuda12xBackend`, `Cuda13xBackend`. The CUDA classes share `_CudaBackend`, whose `check_cuda_backend` checks the plugin module and CuPy, and only when the first load fails checks the driver CUDA version and (on Linux) preloads the `nvidia-*` shared libs (`libcudart`, `libcublas`, `libnvJitLink`, `libcusparse`, `libnvrtc`) from the system search path or the `nvidia` Python wheels. `Cuda11xBackend.__init__` passes its own abstract loader instead of the subclass override, so any `*_cuda11x` backend raises `NotImplementedError` once those checks pass (see its docstring).
   - `BackendMethods` (dataclass) — the contract for what a backend exposes; just `xp` at the base.
-  - `BackendsManager` — a registry mapping name → `BackendStatus{Unloaded, Loaded, Disabled, Unavailable}`. Lazily constructs backends on first access and caches the result. Every `add_backends` call rebuilds the registry for all packages (earlier instances are rebuilt on their next lookup), and `Globals.reset()` leaves an empty registry until the next `add_backends` call. The registry marks a backend unavailable only for `gpubackendtools.gpubackendtools.BackendUnavailableException` (and subclasses); the separate class of the same name in `gpubackendtools.exceptions`, which the `cutils` loaders raise, propagates out of the lookups.
+  - `BackendsManager` — a registry mapping name → `BackendStatus{Unloaded, Loaded, Disabled, Unavailable}`. Lazily constructs backends on first access and caches the result. Every `add_backends` call rebuilds the registry for all packages (earlier instances are rebuilt on their next lookup), and `Globals.reset()` leaves an empty registry until the next `add_backends` call. The registry marks a backend unavailable only for `gpubackendtools.exceptions.BackendUnavailableException` (and subclasses); any other exception propagates out of the lookups.
 - **Globals** (`globals.py`) — `Globals()` is a singleton holding the `BackendsManager`, logger, and `Configuration`. `get_backend(name)` / `has_backend(name)` / `get_first_backend([...])` are module-level shortcuts onto it.
 - **Name aliasing**: only `get_backend` resolves aliases: `"<pkg>_cuda"` → the first available of `<pkg>_cuda13x`/`_cuda12x`/`_cuda11x`, and `"<pkg>_gpu"` aliases `"<pkg>_cuda"`. A bare flavor (`"cpu"`) is not a registry key and raises `ValueError`. `has_backend` takes exact registry keys only: the `cuda`/`gpu` aliases, bare or prefixed, raise `ValueError`. `get_first_backend` accepts full keys or bare flavors; a bare flavor matches the FIRST registered key whose part after the LAST `_` equals it (e.g. `cuda12x` → `gbt_cuda12x`). `gbt_*` registers first, so bare flavors resolve to GBT's backends, not to the calling package's (`lisatools_*`, `gbgpu_*`, ...): downstream code passes prefixed names.
 
@@ -117,7 +119,7 @@ reference GBT. GBT exposes the directory two ways:
 - `pointeradjust.py` — `wrapper(...)` and `pointer_adjust` decorator: convert NumPy/CuPy arrays and Cython-class objects to raw `size_t` pointers for legacy Cython entry points. No live caller: `interpolate.py` imports `wrapper` but never calls it, and the legacy `cutils/interp.pyx` that uses it is not built.
 - `cutils/__init__.py` — concrete `GBTCpuBackend` / `GBTCuda11xBackend` / `GBTCuda12xBackend` / `GBTCuda13xBackend`, the `GBTBackend` mixin and the `GBTBackendMethods` dataclass.
 - `jax/` — the JAX backend: `GBTJaxBackend` (`_name = "gbt_jax"`, `backend.py`), with a scipy spline fit on the host and pure-JAX evaluation (`cubic_spline.py`). No compiled plugin module — gated on `import jax` only, subclasses `Backend` directly (skips the native-module-installed check). Declares only `Feature.NUMPY` (`uses_gpu` is `False`) and its first load turns on `jax_enable_x64` process-wide. Selected with `get_backend("gbt_jax")` or `force_backend="jax"` on a `GBTBackendConsumer` subclass. Documented in the docstrings and on the Sphinx API pages.
-- `exceptions.py` — `GPUBACKENDTOOLSException` root, `BackendUnavailableException`, `BackendNotInstalled`, `CudaException`, `CuPyException`, `MissingDependency`; re-exports `ExceptionGroup`. `gpubackendtools.py` defines its OWN `BackendUnavailableException` / `BackendNotInstalled` plus `MissingDependencies` / `MissingDriver` / `SoftwareException` / `MissingHardware` / `BackendAccessException`. The registry catches only the `gpubackendtools.gpubackendtools` classes, so a loader must raise those (the in-tree `cutils` loaders raise the `.exceptions` one, which escapes the lookups).
+- `exceptions.py` — `GPUBACKENDTOOLSException` root, `BackendUnavailableException`, `BackendNotInstalled`, `CudaException`, `CuPyException`, `MissingDependency`; re-exports `ExceptionGroup`. `gpubackendtools.py` adds the subclasses `MissingDependencies` / `MissingDriver` / `SoftwareException` / `MissingHardware`, and `BackendAccessException`. The registry catches `BackendUnavailableException`, so a loader must raise that class or a subclass.
 - `utils/` — `config.py` (Configuration / ConfigConsumer / `detect_cfg_file` for CLI/env/file-based config, prefix `GPUBACKENDTOOLS_`); `citation.py`, `citations.py` and `utility.py` have no importer (TODO-tagged), and `citations.py` cannot be imported (it imports a missing `gpubackendtools.utils.exceptions`).
 
 ## Key External Dependencies
