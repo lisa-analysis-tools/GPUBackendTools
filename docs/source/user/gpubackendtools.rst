@@ -40,13 +40,11 @@ The flavors are ``cpu``, ``cuda11x``, ``cuda12x``, ``cuda13x`` and ``jax``.
      - Features ``CUPY | CUDA | GPU``. Need CuPy built for the same CUDA major version;
        supported driver CUDA ranges ``[11.2, 12.0)``, ``[12.0, 13.0)``, ``[13.0, 14.0)``
        (the driver version is checked only when the first load attempt fails).
-       For ``cuda11x`` see the warning on
-       :class:`~gpubackendtools.gpubackendtools.Cuda11xBackend`.
    * - ``gbt_jax``
      - none (pure Python)
      - ``jax.numpy``
-     - Registered only when ``import jax`` works. Feature ``NUMPY`` (``uses_gpu`` is
-       ``False``). Loading it turns on ``jax_enable_x64`` for the process.
+     - JAX is imported when the backend is first asked for. Feature ``NUMPY`` (``uses_gpu``
+       is ``False``). Loading it turns on ``jax_enable_x64`` for the process.
 
 Lookup
 ------
@@ -55,9 +53,8 @@ Lookup
   ``"<pkg>_cuda"`` (the first available of ``<pkg>_cuda13x``, ``<pkg>_cuda12x``,
   ``<pkg>_cuda11x``) and ``"<pkg>_gpu"`` (same as ``"<pkg>_cuda"``). A bare flavor such as
   ``"cpu"`` is not a registry key and raises ``ValueError``.
-- :func:`~gpubackendtools.globals.has_backend` takes a full registry key only. It returns
-  ``False`` for a disabled or unavailable backend; the ``cuda`` / ``gpu`` aliases, bare or
-  prefixed, raise ``ValueError``.
+- :func:`~gpubackendtools.globals.has_backend` takes the same names. It returns ``False``
+  for a disabled or unavailable backend.
 - :func:`~gpubackendtools.globals.get_first_backend` takes a preference list. Each entry is a
   full registry key or a bare flavor; a bare flavor matches the first registered key, in
   registration order, whose part after the last ``_`` equals it. ``gbt_*`` is registered
@@ -103,15 +100,14 @@ same pattern.
    (:class:`~gpubackendtools.gpubackendtools.MissingDependencies`, ...): the registry then
    records the backend as unavailable (``has_backend`` returns ``False``,
    ``get_first_backend`` tries the next candidate). Any other exception propagates out of
-   the lookup. For ``cuda11x`` the device base currently calls its own abstract loader
-   instead of the override (see the warning on
-   :class:`~gpubackendtools.gpubackendtools.Cuda11xBackend`).
+   the lookup.
 4. **Registration.** At package import, call
    ``Globals().backends_manager.add_backends({"mypkg_cpu": MyPkgCpuBackend, ...})``.
 5. **Compute objects.** Derive the package's base class from
-   :class:`~gpubackendtools.parallelbase.ParallelModuleBase`, prefix bare ``force_backend``
-   strings with ``"mypkg_"`` (copy :class:`~gpubackendtools.parallelbase.GBTParallelModuleBase`
-   with your own ``_BACKEND_PREFIX``), and return prefixed names from ``supported_backends``.
+   :class:`~gpubackendtools.parallelbase.GBTBackendConsumer` with your own
+   ``_BACKEND_PREFIX``, so that ``force_backend="cpu"`` finds ``"mypkg_cpu"``. Return the full
+   names from ``supported_backends``, the best one first, and only names that you registered in
+   step 4: another name raises ``ValueError``.
 
 .. code-block:: python
 
@@ -156,6 +152,28 @@ same pattern.
 
 
     Globals().backends_manager.add_backends({"mypkg_cpu": MyPkgCpuBackend})
+
+A class of the package then chooses its backend like this:
+
+.. code-block:: python
+
+    from gpubackendtools.parallelbase import GBTBackendConsumer
+
+
+    class MyPkgBase(GBTBackendConsumer):
+        _BACKEND_PREFIX = "mypkg"  # without the underscore
+
+
+    class Doubler(MyPkgBase):
+        @classmethod
+        def supported_backends(cls):
+            return ["mypkg_cpu"]  # with a GPU: ["mypkg_cuda12x", "mypkg_cpu"]
+
+        def __call__(self, x):
+            return self.backend.compute(self.xp.asarray(x))
+
+
+    Doubler(force_backend="cpu")
 
 On the build side, ``cmake_functions.cmake`` in the directory returned by
 :func:`gpubackendtools.get_include` provides
@@ -312,6 +330,15 @@ Exceptions
     :show-inheritance:
 
 .. autoclass:: gpubackendtools.exceptions.MissingDependency
+    :show-inheritance:
+
+.. autoclass:: gpubackendtools.exceptions.ConfigurationException
+    :show-inheritance:
+
+.. autoclass:: gpubackendtools.exceptions.ConfigurationMissing
+    :show-inheritance:
+
+.. autoclass:: gpubackendtools.exceptions.ConfigurationValidationError
     :show-inheritance:
 
 Backend-loading exceptions defined in :mod:`gpubackendtools.gpubackendtools`; these are the

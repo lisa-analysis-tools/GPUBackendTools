@@ -30,6 +30,7 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
 ]
 
 # version is deduced from the lattest git tag
@@ -70,8 +71,11 @@ optional-dependencies.testing = [
   "matplotlib",
 ]
 
+[dependency-groups]
+scm = [ "setuptools-scm" ]
+
 [tool.pyproject-fmt]
-max_supported_python = "3.13"
+max_supported_python = "3.14"
 
 [tool.coverage]
 paths.source = [
@@ -106,12 +110,12 @@ sdist.include = [
   "#src/gpubackendtools_backend_cuda12x/git_version.py",
   "#src/gpubackendtools_backend_cuda13x/git_version.py",
   "tests/",
-  #"src/gpubackendtools/cutils/CubicSpline.cu",
   "src/gpubackendtools/cutils/Interpolate.cu",
   "src/gpubackendtools/cutils/Interpolate.hh",
   "src/gpubackendtools/cutils/InterpolateDevice.hh",
   "src/gpubackendtools/cutils/cuda_complex.hpp",
   "src/gpubackendtools/cutils/gbt_global.h",
+  "src/gpubackendtools/cutils/gbt_binding.hpp",
   # pybind11_cuda_array_interface.hpp deleted at Phase 3M (2026-06-04):
   # nanobind's `nb::ndarray<T, nb::device::cuda>` makes the bespoke caster obsolete.
   "src/gpubackendtools/cutils/cmake_functions.cmake",
@@ -169,4 +173,24 @@ lint.extend-select = [
 lint.ignore = [ "E741" ]
 
 lint.extend-per-file-ignores."*.ipynb" = [ "T201" ] # Allow "print" statements in notebooks
+
+[tool.uv]
+required-version = ">=0.13.4"
+build-constraint-dependencies = [
+  "cmake==4.4.4",
+  "cython==3.3.1",
+  "exceptiongroup==1.3.1; python_full_version<'3.11'",
+  "ninja==1.13.2",
+  "numpy==2.2.6; python_full_version<'3.11'",
+  "numpy==2.4.6; python_full_version>='3.11' and python_full_version<'3.12'",
+  "numpy==2.5.4; python_full_version>='3.12'",
+  "packaging==26.3",
+  "pathspec==1.1.1",
+  "scikit-build-core==1.1.2",
+  "setuptools==84.2.1",
+  "setuptools-scm==10.3.4",
+  "tomli==2.5.0; python_full_version<'3.11'",
+  "typing-extensions==4.16.0; python_full_version<'3.11'",
+  "vcs-versioning==2.6.0",
+]
 

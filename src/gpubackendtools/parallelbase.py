@@ -1,9 +1,9 @@
 """Base classes for "compute objects" that pick a backend once, at construction.
 
-:class:`ParallelModuleBase` is the class every backend-dispatching class of the stack derives
+:class:`BackendConsumer` is the class every backend-dispatching class of the stack derives
 from (directly, or through a package base such as
 ``lisatools.utils.parallelbase.LISAToolsParallelModule``, ``gbgpu.parallelbase.GBGPUParallelModule``
-or ``few.utils.baseclasses.FewBackendConsumer``). :class:`GBTParallelModuleBase` is the
+or ``few.utils.baseclasses.FewBackendConsumer``). :class:`GBTBackendConsumer` is the
 ``gpubackendtools`` flavor, which prefixes ``"gbt_"`` onto bare backend strings; its in-tree
 user is :class:`~gpubackendtools.interpolate.CubicSplineInterpolant`.
 """
@@ -14,7 +14,7 @@ from typing import Optional, Sequence, TypeVar
 import types
 
 
-class ParallelModuleBase:  # (Citable):
+class BackendConsumer:  # (Citable):
     """
     Base class for modules that can use a GPU (or revert back to CPU).
 
@@ -32,7 +32,7 @@ class ParallelModuleBase:  # (Citable):
     - ``str``: passed to :func:`~gpubackendtools.globals.get_backend`, so it must be a full
       registry name (``"gbt_cpu"``) or a ``"<pkg>_cuda"`` / ``"<pkg>_gpu"`` alias. Bare
       flavors (``"cpu"``, ``"cuda12x"``, ``"jax"``, ``"cuda"``, ``"gpu"``) work only in
-      subclasses that add their package prefix (:class:`GBTParallelModuleBase`,
+      subclasses that add their package prefix (:class:`GBTBackendConsumer`,
       ``LISAToolsParallelModule``, ...);
     - :class:`~gpubackendtools.gpubackendtools.Backend` instance: its registry
       :attr:`~gpubackendtools.gpubackendtools.Backend.name` is used as is;
@@ -56,10 +56,10 @@ class ParallelModuleBase:  # (Citable):
     Example:
         .. code-block:: python
 
-            from gpubackendtools import ParallelModuleBase
+            from gpubackendtools import BackendConsumer
 
 
-            class DemoNormFFT(ParallelModuleBase):
+            class DemoNormFFT(BackendConsumer):
                 @classmethod
                 def supported_backends(cls):
                     return ["gbt_" + flavor for flavor in cls.GPU_RECOMMENDED()]
@@ -162,7 +162,7 @@ class ParallelModuleBase:  # (Citable):
         return self.backend.name
 
     ParallelModuleDerivate = TypeVar(
-        "ParallelModuleDerivate", bound="ParallelModuleBase"
+        "ParallelModuleDerivate", bound="BackendConsumer"
     )
 
     def build_with_same_backend(
@@ -176,7 +176,7 @@ class ParallelModuleBase:  # (Citable):
 
         Args:
             module_class: Class of the object to be built; must derive from
-                :class:`ParallelModuleBase` and accept a ``force_backend`` keyword.
+                :class:`BackendConsumer` and accept a ``force_backend`` keyword.
             args: Positional arguments for the ``module_class`` constructor. Default
                 ``None`` (none).
             kwargs: Keyword arguments for the ``module_class`` constructor; any
@@ -184,7 +184,7 @@ class ParallelModuleBase:  # (Citable):
                 modified in place. Default ``None`` (none).
 
         Returns:
-            ParallelModuleBase: The new ``module_class`` instance.
+            BackendConsumer: The new ``module_class`` instance.
 
         Example:
             .. code-block:: python
@@ -210,8 +210,8 @@ class ParallelModuleBase:  # (Citable):
         return kwargs
 
 
-class GBTParallelModuleBase(ParallelModuleBase):
-    """:class:`ParallelModuleBase` scoped to the ``gpubackendtools`` (``gbt_*``) backends.
+class GBTBackendConsumer(BackendConsumer):
+    """:class:`BackendConsumer` scoped to the ``gpubackendtools`` (``gbt_*``) backends.
 
     A string ``force_backend`` that does not start with ``"gbt_"`` gets the prefix, so the
     bare flavors ``"cpu"``, ``"cuda11x"``, ``"cuda12x"``, ``"cuda13x"``, ``"jax"`` and the
@@ -221,7 +221,7 @@ class GBTParallelModuleBase(ParallelModuleBase):
 
     Args:
         force_backend (str | Backend | tuple[str, str], optional): See
-            :class:`ParallelModuleBase`. Default ``None``.
+            :class:`BackendConsumer`. Default ``None``.
     """
 
     _BACKEND_PREFIX = "gbt"
@@ -232,3 +232,8 @@ class GBTParallelModuleBase(ParallelModuleBase):
         ):
             force_backend = self._BACKEND_PREFIX + "_" + force_backend
         super().__init__(force_backend)
+
+
+#: The names of the two classes before version 0.2. They stay importable.
+ParallelModuleBase = BackendConsumer
+GBTParallelModuleBase = GBTBackendConsumer

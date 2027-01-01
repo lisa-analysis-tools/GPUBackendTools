@@ -16,6 +16,14 @@ void interpolate(double* x, double* propArrays,
 
 void eval_wrap(CubicSpline *spline, double *y_new, double *x_new, int *spline_index, int N);
 
+// Host-callable launcher for gbt_fit_uniform_cubic_splines: fits `M_spl`
+// splines of length `n` sharing uniform knot spacing `h` in one shared
+// tridiagonal reduction (PCR on GPU, Thomas on CPU). `y_flat`, `c1_flat`,
+// `c2_flat`, `c3_flat` have shape `(M_spl, n)` flattened.
+void fit_uniform_cubic_splines_run(int M_spl, int n, double h,
+                                   double *y_flat, double *c1_flat,
+                                   double *c2_flat, double *c3_flat);
+
 #if !defined(__CUDA_COMPILATION__) && !defined(__CUDACC__)
 // (CPU-only) Fit cubic-spline coefficients (c1, c2, c3) for ONE spline of
 // length `length` from (x, y) data using the Thomas algorithm to solve the

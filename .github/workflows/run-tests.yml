@@ -4,11 +4,16 @@ on:
   push:
     branches:
       - main
+      - spline
   pull_request:
     branches:
       - main
+      - spline
 
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   install_and_run_tests:
@@ -24,26 +29,29 @@ jobs:
         python-version: ["3.12", ]
     steps:
       - name: Get the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '${{ matrix.python-version }}'
+      - name: Install LAPACK
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gfortran liblapacke-dev pkg-config
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          activate-environment: true
       - name: Install package
         run: |
           which python
           python --version
           which cmake
           cmake --version
-          python -m pip install -v .
-      # - name: Run tests alone without coverage.
-      #   run: |
-      #     python -m unittest tests/test*
-      # TODO: add back in
-      # - name: Install coverage
-      #   run: |
-      #     python -m pip install coverage[toml]
-      # - name: Run module tests & show coverage results
-      #   run: |
-      #     coverage run --source=gpubackendtools -m unittest discover
-      #     coverage report -m
+          uv sync --locked --no-editable -v
+      - name: Run the tests
+        run: |
+          # --no-sync: test the installed package, not a second build of it
+          uv run --no-sync python -m unittest discover -s tests -t . -v

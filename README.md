@@ -1,90 +1,120 @@
-# GPUBackendTools: Backend tools for GPU/CPU agnostic codes.
+# GPUBackendTools
 
-`gpubackendtools` is the backend-dispatch framework of the LISA Analysis Tools stack
-(LISAanalysistools, GBGPU, BBHx, FastEMRIWaveforms and Eryn build on it). It provides:
+[![Documentation](https://img.shields.io/badge/docs-gpubackendtools-brightgreen)](https://lisa-analysis-tools.github.io/GPUBackendTools/)
 
-- one process-wide backend registry, `Globals().backends_manager`, in which every package
-  registers its compute backends under `<pkg>_<flavor>` names (`gbt_cpu`,
-  `lisatools_cuda12x`, ...), with flavors `cpu` (NumPy), `cuda11x` / `cuda12x` / `cuda13x`
-  (CuPy) and `jax`;
-- the `Backend` base classes with the availability checks (plugin module installed, CuPy
-  usable, CUDA driver version, NVIDIA shared libraries);
-- `ParallelModuleBase`, the base of every class that picks its backend once, at
-  construction, with `force_backend=`;
-- a reference compute object, `gpubackendtools.interpolate.CubicSplineInterpolant` (batched
-  not-a-knot cubic splines; LAPACKE fit on CPU, cuSPARSE on CUDA, scipy-fit + JAX
-  evaluation on `gbt_jax`), and the C++ / CUDA headers shared by the downstream packages
-  (`gbt_global.h`, `cuda_complex.hpp`, `InterpolateDevice.hh`).
-
-## Getting Started
+`gpubackendtools` is a small package for Python code that runs on a CPU and on NVIDIA GPUs. It finds out what your
+computer has, and gives your classes the matching arrays (NumPy or CuPy) and compiled functions. It also computes cubic
+splines for thousands of curves at once. The LISA Analysis Tools and FastEMRIWaveforms are built on it.
 
 ```python
 import numpy as np
-
-from gpubackendtools import get_backend, has_backend
 from gpubackendtools.interpolate import CubicSplineInterpolant
 
-if has_backend("gbt_cpu"):
-    xp = get_backend("gbt_cpu").xp  # numpy
-
-x = np.tile(np.linspace(0.0, 1.0, 100), (2, 1))  # 2 splines of 100 knots
-y = np.stack([np.sin(2 * np.pi * x[0]), np.cos(2 * np.pi * x[1])])
-spl = CubicSplineInterpolant(x, y, force_backend="cpu")  # or "cuda12x", "gpu", "jax", ...
-y_new = spl(np.tile(np.linspace(0.1, 0.9, 7), (2, 1)))  # shape (2, 7)
+x = np.linspace(0, 2 * np.pi, 50)
+# x and y have one row for each curve; here there is one curve
+spline = CubicSplineInterpolant(x[None, :], np.sin(x)[None, :], force_backend="cpu")
+print(spline(np.array([[1.0, 2.0]]))[0], np.sin([1.0, 2.0]))
 ```
 
-### Prerequisites
+## The packages
 
-- Python >= 3.10.
-- To build from source: a C++ compiler and a Fortran compiler (the CMake project enables
-  both), and LAPACKE for the CPU backend. LAPACKE is looked up with pkg-config or CMake and
-  otherwise downloaded and built (CMake options `GBT_LAPACKE_DETECT_WITH`,
-  `GBT_LAPACKE_FETCH`, `GBT_LAPACKE_EXTRA_LIBS`).
-- For the CUDA backends: the CUDA toolkit at build time, and at run time a CuPy package for
-  the same CUDA major version (`cupy-cuda12x`, ...). CuPy is not a declared dependency.
-- Optional: JAX, which enables the pure-JAX backend `gbt_jax`.
+`gpubackendtools` is one of a family for the analysis of data from LISA. Most people install
+`lisaanalysistools` with a few extras and get the others with it.
 
-### Installing
+| Package | Import | What it is for | Install it yourself? |
+|---|---|---|---|
+| [lisaanalysistools](https://lisa-analysis-tools.github.io/lisa-analysis-tools/) | `lisatools` | detector, noise, signals, likelihoods, global fit | **yes** |
+| [gbgpu](https://lisa-analysis-tools.github.io/GBGPU/) | `gbgpu` | waveforms of galactic binaries | comes with the extra `gb` |
+| [bbhx](https://lisa-analysis-tools.github.io/BBHx/) | `bbhx` | waveforms of black hole binaries | comes with the extra `mbhb` |
+| [eryn](https://lisa-analysis-tools.github.io/Eryn/) | `eryn` | the sampler: tempering, changing numbers of sources | comes along. Useful on its own, also outside LISA |
+| **gpubackendtools** (this one) | `gpubackendtools` | the CPU and GPU code that all of them share | comes along |
+| [FastEMRIWaveforms](https://github.com/BlackHolePerturbationToolkit/FastEMRIWaveforms) | `few` | waveforms of extreme mass-ratio inspirals; a separate project | only for EMRIs |
+| [LATW](https://github.com/lisa-analysis-tools/LATW) | | the tutorials, as notebooks | to work through them |
 
-From a source checkout:
+## Install
+
+**For LISA data** you do not install it yourself: it comes with `lisaanalysistools`, as
+[its documentation](https://lisa-analysis-tools.github.io/lisa-analysis-tools/start/install.html) shows.
+
+**Alone,** for your own code, install it from source for now. Version 0.2, which this page describes, is not on PyPI yet;
+`pip install gpubackendtools` gives you 0.1.1. Use Linux or macOS and [conda](https://conda-forge.org/download/), which
+has the compilers:
 
 ```sh
-pip install .                 # release-style install
-pip install -e '.[testing]'   # editable development install
+conda create -n backendtools -c conda-forge --override-channels \
+    python=3.12 cxx-compiler fortran-compiler cmake ninja pkgconfig
+conda activate backendtools
+pip install git+https://github.com/lisa-analysis-tools/GPUBackendTools.git@spline
 ```
 
-The CMake option `GBT_WITH_GPU` (`AUTO` default, `ON`, `OFF`, `ONLY`, `BARE`) selects the
-compiled backends; with `AUTO` the CUDA backend is built when `nvcc` and the CUDA toolkit are
-found. `GBT_CUDA_ARCH` (default `native`) sets the CUDA architectures. Pass options through
-pip, e.g. `pip install . --config-settings=cmake.define.GBT_WITH_GPU=OFF`. The compiled
-backends are installed as the modules `gbt_backend_cpu` and `gbt_backend_cuda<major>x`.
-When a CUDA backend's module is missing, the loader suggests the plugin package
-`gpubackendtools-cuda<major>x` (`gpubackendtools-cuda11x`, `-cuda12x`, `-cuda13x`).
+This downloads and compiles the library LAPACK too, which takes some minutes. Python 3.10 or newer is needed. A GPU is
+not.
 
-## Running the Tests
+**On a GPU** from NVIDIA, on Linux, the code for it is compiled when the compiler `nvcc` is there. You also need CuPy for
+your version of CUDA, for example `pip install cupy-cuda12x`. Then ask for it with `force_backend="cuda12x"` or
+`"cuda13x"` where the examples have `"cpu"`. If something is missing, this says what:
 
-The tests use `unittest` (the `[testing]` extra installs `matplotlib`):
+<!-- not run: needs a GPU -->
+```python
+import gpubackendtools
+
+gpubackendtools.get_backend("gbt_cuda12x")
+```
+
+## Learn
+
+- [Tutorial](https://github.com/lisa-analysis-tools/GPUBackendTools/blob/spline/examples/GPUBackendTools_tutorial.ipynb):
+  splines, and a class of your own that runs on a CPU and on a GPU.
+- [Documentation](https://lisa-analysis-tools.github.io/GPUBackendTools/): all classes and functions, and how a package
+  with compiled code registers its own backends.
+
+## Get help, and help
+
+Questions, bugs and ideas: open an [issue](https://github.com/lisa-analysis-tools/GPUBackendTools/issues).
+If you want to change something, read
+[CONTRIBUTING.md](https://github.com/lisa-analysis-tools/GPUBackendTools/blob/spline/CONTRIBUTING.md). Pull requests go
+to the branch `spline`.
+
+## Cite
+
+There is no paper about this package. Please name it with its address,
+<https://github.com/lisa-analysis-tools/GPUBackendTools>, and cite the package of the family that you use it with.
+
+## Change the code
+
+`install.sh` puts the package next to the others, in the folder `GPUBackendTools`, and installs a link to it. A change in a
+Python file is active the next time you start Python. After a change in a C++ or CUDA file, compile the package again,
+in its folder:
 
 ```sh
-python -m unittest discover
-python -m unittest tests.test_cubic_spline.CubicSplineTest
+export PIP_CONSTRAINT="path/to/LISAanalysistools/constraints/sprint.txt"
+pip install --no-build-isolation -e . \
+    --config-settings=cmake.define.GBT_LAPACKE_DETECT_WITH=PKGCONFIG
 ```
 
-The GPU code paths are exercised only when CuPy imports.
+The constraint file keeps `nanobind` at one version in all packages. Further options go in the same way, each with
+`--config-settings=cmake.define.NAME=VALUE`:
 
-## Versioning
+| Option | Meaning |
+|---|---|
+| `GBT_WITH_GPU` | `AUTO` (default) compiles the code for the GPU if the CUDA compiler `nvcc` is there; `ON`, `OFF`; `ONLY` leaves out the CPU |
+| `GBT_CUDA_ARCH` | the kinds of GPU, default `native`: the one in this computer |
+| `GBT_LAPACKE_DETECT_WITH` | how to find the library LAPACKE: `AUTO`, `PKGCONFIG`, `CMAKE`, or `DISABLE` |
+| `GBT_LAPACKE_FETCH` | `ON` or `AUTO`: download and compile LAPACKE if it is not found |
 
-We use [SemVer](http://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/lisa-analysis-tools/GPUBackendTools/tags).
+The tests are in `tests/`: `python -m unittest discover`. Those for a GPU are skipped without one. The documentation is
+in `docs/source/`. To build it, install `pandoc`, then:
 
-## Authors
-
-* Michael Katz
-* Maxime Pigou
-* Mathieu Dubois
+```sh
+pip install -e '.[doc]' --no-build-isolation
+sphinx-build -M html docs/source docs/build --define nbsphinx_execute=never
+```
 
 ## Contributors
 
+Michael Katz, Maxime Pigou, Mathieu Dubois, and
+[others](https://github.com/lisa-analysis-tools/GPUBackendTools/graphs/contributors).
 
 ## License
 
-This project is licensed under the Apache License - see the [LICENSE](https://github.com/lisa-analysis-tools/GPUBackendTools/blob/main/LICENSE) file for details.
+Apache License 2.0, see [LICENSE](https://github.com/lisa-analysis-tools/GPUBackendTools/blob/spline/LICENSE).

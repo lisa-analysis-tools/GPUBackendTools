@@ -59,6 +59,10 @@ class BackendNotInstalled(BackendUnavailableException):
     """
 
 
+# The name on PyPI, where it is not that of the plug-in module
+_PIP_NAMES = {"gbt": "gpubackendtools", "lisatools": "lisaanalysistools", "few": "fastemriwaveforms"}
+
+
 class MissingDependencies(BackendUnavailableException):
     """Exception raised when the backend has missing dependencies.
 
@@ -91,13 +95,13 @@ class MissingDependencies(BackendUnavailableException):
         message = super().__str__()
         if self.pip_deps:
             message += """
-    If you are using gpubackendtools in an environment managed using pip, run:
+    If you installed with pip, run:
         $ pip install {}
 
 """.format(", ".join(self.pip_deps))
         if self.conda_deps:
             message += """
-    If you are using gpubackendtools in an environment managed using conda, run:
+    If you installed with conda, run:
         $ conda install {}
 
 """.format(", ".join(self.conda_deps))
@@ -243,8 +247,7 @@ class Backend:
     """List of Backend features used by a backend"""
 
     def __init__(self, name: str, methods: BackendMethods, features: Feature):
-        # TODO: is this okay?
-        # self.name = name
+        # ``name`` is not stored: the property ``self.name`` reads the class attribute.
         self.xp = methods.xp
         self.features = features
 
@@ -259,7 +262,7 @@ class Backend:
         # a second "view" of the same kernels with no semantic value.
         # Return self so deepcopy of any settings tree that transitively
         # holds a Backend (DataResidualArray.force_backend, DomainSettings
-        # .force_backend, ParallelModuleBase subclasses, ...) completes
+        # .force_backend, BackendConsumer subclasses, ...) completes
         # without TypeError.
         return self
 
@@ -289,7 +292,7 @@ class Backend:
         #     backend (importing the owning package first if needed).
         #
         # NB: the registry key is self.name (the same contract
-        # ParallelModuleBase relies on: get_backend(backend.name) returns
+        # BackendConsumer relies on: get_backend(backend.name) returns
         # this instance) — NOT self.backend_name, which holds the
         # plugin-MODULE name ("lisatools_backend_cpu" vs registry key
         # "lisatools_cpu").
@@ -381,29 +384,13 @@ class Backend:
         For example ``"cuda12x"`` for ``"lisatools_cuda12x"`` and ``"cpu"`` for
         ``"gbt_cpu"``; the whole name if it has no ``_``. Passing it as ``force_backend`` to
         a package class that prefixes bare names (e.g.
-        :class:`~gpubackendtools.parallelbase.GBTParallelModuleBase`) selects the same device
+        :class:`~gpubackendtools.parallelbase.GBTBackendConsumer`) selects the same device
         in that package.
         """
         if "_" in self.name:
             return self.name.split("_")[-1]
         else:
             return self.name
-
-
-# TODO check: keep/remove/document -- no callers; references undefined GPUBACKENDTOOLSBackendMethods
-class GPUBACKENDTOOLSBackend:
-    get_ll: typing.Callable[(...), None]
-    fill_global: typing.Callable[(...), None]
-
-    def __init__(self, gpubackendtools_backend_methods):
-        # set direct gpubackendtools methods
-        # pass rest to general backend
-        assert isinstance(
-            gpubackendtools_backend_methods, GPUBACKENDTOOLSBackendMethods
-        )
-
-        self.get_ll = gpubackendtools_backend_methods.get_ll
-        self.fill_global = gpubackendtools_backend_methods.fill_global
 
 
 class CpuBackend(Backend, abc.ABC):
@@ -432,7 +419,7 @@ class CpuBackend(Backend, abc.ABC):
         Returns:
             BackendMethods: The package's method table with ``xp=numpy``.
         """
-        raise not NotImplementedError
+        raise NotImplementedError
 
     @staticmethod
     def check_numpy() -> typing.ModuleType:
@@ -677,8 +664,8 @@ class _CudaBackend(Backend):
             BackendMethods: The table returned by ``module_loader``.
 
         Raises:
-            MissingDependencies: Plugin module missing (the pip hint always names
-                ``gpubackendtools-cuda<N>x``), CuPy unusable, or shared libraries missing.
+            MissingDependencies: Plugin module missing, CuPy unusable, or shared libraries
+                missing.
             MissingDriver: Driver CUDA version outside ``[cuda_min, cuda_max)``.
             SoftwareException: CuPy or NVML failures.
             BackendUnavailableException: ``module_loader`` still failing at the last step.
@@ -688,9 +675,13 @@ class _CudaBackend(Backend):
         try:
             cls._check_module_installed(name, backend_module_name)
         except BackendNotInstalled as e:
+            package = backend_module_name.split("_backend_")[0]
+            package = _PIP_NAMES.get(package, package)
             raise MissingDependencies(
-                "GPUBACKENDTOOLS CUDA plugin is missing.",
-                pip_deps=["gpubackendtools-cuda{}x".format(cuda_min[0])],
+                f"The GPU code of {package} for CUDA {cuda_min[0]} is missing (the module "
+                f"{backend_module_name}). If you compiled {package} yourself, compile it again "
+                "where NVIDIA's compiler `nvcc` is found.",
+                pip_deps=[f"{package}-cuda{cuda_min[0]}x"],
                 conda_deps=[],
             ) from e
 
@@ -758,12 +749,6 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
     Construction runs :meth:`_CudaBackend.check_cuda_backend` with the driver range
     ``[11.2, 12.0)`` and declares ``Feature.CUPY | Feature.CUDA | Feature.GPU``. A concrete
     subclass sets ``_name`` / ``_backend_name`` and implements :meth:`cuda11x_module_loader`.
-
-    Warning:
-        ``__init__`` passes ``Cuda11xBackend.cuda11x_module_loader`` (this abstract method)
-        to the checks, not the subclass override as the 12.x / 13.x classes do. Once the
-        plugin module and CuPy checks pass, loading raises ``NotImplementedError``, which
-        the registry does not catch.
     """
 
     @staticmethod
@@ -823,13 +808,6 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu11",
                     conda_pkg=None,
                 ),
-                # TODO: check this??
-                # _CudaBackend.NvidiaSoLib(
-                #     soname="libcufftw.so.11",
-                #     module_name="cufft",
-                #     pip_pkg="nvidia-cufft-cu11",
-                #     conda_pkg=None,
-                # ),
             ]
             _CudaBackend._try_import_nvidia_solib(cuda11x_solibs)
 
@@ -845,8 +823,8 @@ class Cuda11xBackend(_CudaBackend, abc.ABC):
             backend_module_name=self.backend_name,
             cuda_min=(11, 2),
             cuda_max=(12, 0),
-            module_loader=Cuda11xBackend.cuda11x_module_loader,
-            dynlib_loader=Cuda11xBackend.cuda11x_dynlib_loader,
+            module_loader=self.__class__.cuda11x_module_loader,
+            dynlib_loader=self.__class__.cuda11x_dynlib_loader,
         )
         Feature = Backend.Feature
 
@@ -924,13 +902,6 @@ class Cuda12xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu12",
                     conda_pkg=None,
                 ),
-                # TODO: check this
-                # _CudaBackend.NvidiaSoLib(
-                #     soname="libcufftw.so.12",
-                #     module_name="cufft",
-                #     pip_pkg="nvidia-cufft-cu12",
-                #     conda_pkg=None,
-                # ),
             ]
             _CudaBackend._try_import_nvidia_solib(cuda12x_solibs)
 
@@ -1025,13 +996,6 @@ class Cuda13xBackend(_CudaBackend, abc.ABC):
                     pip_pkg="nvidia-cuda-nvrtc-cu13",
                     conda_pkg=None,
                 ),
-                # TODO: check this
-                # _CudaBackend.NvidiaSoLib(
-                #     soname="libcufftw.so.13",
-                #     module_name="cufft",
-                #     pip_pkg="nvidia-cufft-cu13",
-                #     conda_pkg=None,
-                # ),
             ]
             _CudaBackend._try_import_nvidia_solib(cuda13x_solibs)
 
@@ -1149,7 +1113,6 @@ class BackendsManager:
 
     def __init__(self, enabled_backends: typing.Optional[typing.Sequence[str]] = None):
         """Create an empty registry; ``enabled_backends`` is not used."""
-        # TODO: how do we handle this as we go to other packages.
         self._registry = {}
 
     def _initialize_backend(
@@ -1165,8 +1128,6 @@ class BackendsManager:
         Raises:
             BackendAccessException: If an enabled backend cannot be loaded.
         """
-        # TODO: how do we handle this as we go to other packages.
-
         self._registry = {
             name: BackendStatusUnloaded() for name in self._known_backends.keys()
         }
@@ -1253,9 +1214,7 @@ class BackendsManager:
             )
         if isinstance(status, BackendStatusUnavailable):
             raise BackendAccessException(
-                "Backend '{}' is unavailable. See previous error messages.".format(
-                    backend_name
-                )
+                "Backend '{}' is unavailable: {}".format(backend_name, status.reason)
             ) from status.reason
 
         assert isinstance(status, BackendStatusLoaded)
@@ -1279,7 +1238,8 @@ class BackendsManager:
             self._try_loading_backend(backend_name=backend_name), BackendStatusLoaded
         )
 
-    # TODO: need to figure this out!!!
+    # A bare flavor finds the backend of this package, not that of the package that asks;
+    # see docs/source/general/todos.rst
     def get_first_backend(self, backends: typing.Sequence[str]) -> Backend:
         """Get first available backend from a list or raise BackendAccessException if none is.
 
@@ -1289,7 +1249,7 @@ class BackendsManager:
         ``gpubackendtools`` registers ``gbt_*`` at import, a bare ``"cpu"`` therefore
         resolves to ``"gbt_cpu"``, not to the calling package's backend. Packages that
         want their own backends pass prefixed names (see
-        :meth:`gpubackendtools.parallelbase.ParallelModuleBase.supported_backends`).
+        :meth:`gpubackendtools.parallelbase.BackendConsumer.supported_backends`).
 
         Args:
             backends: Candidate names in order of preference; must not be empty.
@@ -1341,8 +1301,9 @@ class BackendsManager:
         from .exceptions import ExceptionGroup
 
         raise BackendAccessException(
-            "Could not access any of the following backends which are either disabled or unavailable: {}".format(
-                ", ".join(backends)
+            "None of these backends can be used: {}. {}".format(
+                ", ".join(backends),
+                "; ".join(str(reason).split("\n")[0].split(". ")[0] for reason in reasons),
             )
         ) from ExceptionGroup(
             "The backends were not available for following reasons.", reasons
@@ -1382,15 +1343,7 @@ class BackendsManager:
         """
         for key, value in backends.items():
             self.add_backend(key, value)
-        # TODO: configuration added here?
         self._initialize_backend()
-
-
-# TODO check: keep/remove/document -- no callers in GBT or any downstream package
-@dataclasses.dataclass
-class GpuBackendToolConsumer:
-    name: str = None
-    compiled_backends: typing.Dict[str, Backend] = None
 
 
 __all__ = ["BackendsManager", "BackendAccessException"]

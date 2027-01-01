@@ -1,20 +1,3 @@
-# Interpolant for GPUs
-
-# Copyright (C) 2021 Michael L. Katz
-#
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
 """Batched cubic-spline interpolation, the reference ``gpubackendtools`` compute object.
 
 :class:`CubicSplineInterpolant` fits many independent not-a-knot cubic splines at
@@ -28,7 +11,7 @@ its flat coefficient arrays to native code (:attr:`CubicSplineInterpolant.contai
 import numpy as np
 
 import warnings
-from .parallelbase import GBTParallelModuleBase
+from .parallelbase import GBTBackendConsumer
 from .pointeradjust import wrapper
 
 
@@ -84,7 +67,7 @@ CUBIC_SPLINE_LOG10_SPACING = 2
 CUBIC_SPLINE_GENERAL_SPACING = 3 
 
 
-class CubicSplineInterpolant(GBTParallelModuleBase):
+class CubicSplineInterpolant(GBTBackendConsumer):
     r"""GPU-accelerated Multiple Cubic Splines.
 
     This class produces multiple cubic splines. The cubic splines are produced
@@ -131,7 +114,7 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
             ``"cuda11x"``, ``"cuda12x"``, ``"cuda13x"``, ``"jax"``, or the aliases
             ``"cuda"`` / ``"gpu"`` (first available CUDA flavor); ``"gbt_"`` is
             prepended unless the string already starts with it (see
-            :class:`~gpubackendtools.parallelbase.GBTParallelModuleBase`).
+            :class:`~gpubackendtools.parallelbase.GBTBackendConsumer`).
             Chooses the compute backend at construction. (Default: ``None`` -- first
             available of ``gbt_cuda13x``, ``gbt_cuda12x``, ``gbt_cuda11x``,
             ``gbt_cpu``, ``gbt_jax``.)
@@ -185,7 +168,9 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
         if x.ndim == 1 or y_all.ndim == 1:
             if x.ndim != 1 or y_all.ndim != 1:
                 raise ValueError(
-                    "If providing flattened x and y_all, need to both be flattened."
+                    "x and y_all need the same shape, one row for each curve. Here they have "
+                    f"{x.shape} and {y_all.shape}. If all curves have the same knots, repeat them: "
+                    "np.tile(x, (number of curves, 1))."
                 )
             if len(x) != len(y_all):
                 raise ValueError("x and y must have same length.")
@@ -195,7 +180,8 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
                 or ninterps is None
             ):
                 raise ValueError(
-                    "If providing flattened arrays, need to provide dimensional information: length, ninterps."
+                    "x and y_all have one axis. For one curve, write x[None, :] and y_all[None, :]. For "
+                    "several curves in one long array, give length (knots of a curve) and ninterps (curves)."
                 )
 
             if len(x) != length * ninterps:
@@ -213,7 +199,10 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
         else:
             # assumes last dimension is length
             if x.shape != y_all.shape:
-                raise ValueError("x and y must have the same shape with the final dimension being the length of the spline.")
+                raise ValueError(
+                    "x and y_all need the same shape, and the last axis has the knots of one curve. "
+                    f"Here they have {x.shape} and {y_all.shape}."
+                )
             
             # arrays are shaped
             self.reshape_shape = x.shape
@@ -238,20 +227,7 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
         self.y_flat = y_all
         self.x_flat = x.copy() if hasattr(x, "copy") else x
 
-        if self.xp.allclose((_diff := self.xp.diff(self.x, axis=-1)), _diff[..., 0][..., None]):
-            spline_type = CUBIC_SPLINE_LINEAR_SPACING
-        elif self.xp.allclose((_diff := self.xp.diff(self.xp.log10(self.x), axis=-1)), _diff[..., 0][..., None]):
-            spline_type = CUBIC_SPLINE_LOG10_SPACING
-        else:
-            spline_type = CUBIC_SPLINE_GENERAL_SPACING
-
-        self.spline_type = spline_type
-
-        if spline_type == CUBIC_SPLINE_LINEAR_SPACING:
-            assert self.xp.allclose(self.xp.diff(self.x_interp_shape, axis=-1), self.xp.diff(self.x_interp_shape, axis=-1)[:, 0][:, None])
-
-        elif spline_type == CUBIC_SPLINE_LOG10_SPACING:
-            assert self.xp.allclose(self.xp.diff(self.xp.log10(self.x_interp_shape), axis=-1), self.xp.diff(self.xp.log10(self.x_interp_shape), axis=-1)[:, 0][:, None])
+        self.spline_type = self._get_spacing()
 
         # Backend split: the C++ backends use in-place mutation of
         # c1/c2/c3 buffers (aliased with upper/diag/lower of the
@@ -325,6 +301,30 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
         ``(c1, c2, c3)``.
         """
         return self.backend.interpolate_wrap
+
+    def _get_spacing(self):
+        """How the knots are spaced: evenly, evenly in the logarithm, or in general.
+
+        The compiled code computes the place of a point from this, without a search. So knots count
+        as even only if their steps are the same up to 1e-5 and the rounding of the knots.
+
+        Raises:
+            ValueError: The knots of a spline decrease.
+        """
+        xp, knots = self.xp, self.x_interp_shape
+        if (xp.diff(knots, axis=-1) < 0.0).any():
+            raise ValueError("The knots of a spline have to increase. Here x[i + 1] < x[i] for at least one.")
+
+        def even(values):
+            steps = xp.diff(values, axis=-1)
+            rounding = 8 * np.finfo(float).eps * xp.abs(values).max(axis=-1, keepdims=True)
+            return (xp.abs(steps - steps[:, :1]) <= 1e-5 * xp.abs(steps[:, :1]) + rounding).all()
+
+        if even(knots):
+            return CUBIC_SPLINE_LINEAR_SPACING
+        if (knots[:, 0] > 0.0).all() and even(xp.log10(knots)):
+            return CUBIC_SPLINE_LOG10_SPACING
+        return CUBIC_SPLINE_GENERAL_SPACING
 
     @property
     def x(self):
@@ -465,7 +465,10 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
         input_shape = x_new.shape
         if ind_interps is None:
             if not x_new.shape[:-1] == self.reshape_shape[:-1]:
-                raise ValueError("Must add ind_interps if x_new is not same shape (except for the last axis) as the input x array.")
+                raise ValueError(
+                    f"x_new needs one row for each curve: the shape {self.reshape_shape[:-1] + ('number',)}, "
+                    f"not {x_new.shape}. To evaluate some of the curves only, name them with ind_interps."
+                )
             
             ind_interps = self.xp.arange(self.ninterps)
             
@@ -541,43 +544,3 @@ class CubicSplineInterpolant(GBTParallelModuleBase):
         if hasattr(self.xp, "cuda"):
             self.xp.get_default_memory_pool().free_all_blocks()
         return y_new.reshape(input_shape)
-    
-    # TODO check: keep/remove/document -- no callers; uses undefined x_shaped/y_shaped/c*_shaped
-    def interp_special(self, x_new, inds):
-        assert x_new.ndim == 1
-        assert x_new.shape[0] == inds.shape[0]
-
-        assert self.xp.all(
-            x_new <= self.x_shaped.reshape(-1, self.length)[inds].max(axis=-1)
-        ) and self.xp.all(x_new >= self.x_shaped.reshape(-1, self.length)[inds].min(axis=-1))
-
-        max_x = self.x_shaped.reshape(-1, self.length)[inds].max().item()
-        scaled_x = ((self.x_shaped.reshape(-1, self.length)[np.unique(inds)] / max_x) + 100 * np.unique(inds)[:, None]).flatten()
-        scaled_x_new = x_new / max_x + 100 * inds
-
-        segment_inds = self.xp.searchsorted(scaled_x, scaled_x_new, side="right") - 1
-
-        if self.xp.any(segment_inds == -1):
-            #  assert self.xp.all(x_new[segment_inds == self.length - 1] == self.x_shaped.max(axis=-1))
-            segment_inds[segment_inds == -1] = 0
-
-        if self.xp.any(segment_inds == self.length - 1):
-            #  assert self.xp.all(x_new[segment_inds == self.length - 1] == self.x_shaped.max(axis=-1))
-            segment_inds[segment_inds == self.length - 1] = self.length - 2
-
-        x0 = self.x_shaped.reshape(-1, self.length)[(inds, segment_inds)]
-        
-        _inds_y0 = self.xp.repeat(inds, self.y_shaped.shape[0])
-        _segment_inds_y0 = self.xp.repeat(segment_inds, self.y_shaped.shape[0])
-        _interp_params_inds = self.xp.tile(self.xp.arange(self.y_shaped.shape[0]), (len(inds),))
-        y0 = self.y_shaped.reshape(self.y_shaped.shape[0], -1, self.length)[_interp_params_inds, _inds_y0, _segment_inds_y0].reshape(self.y_shaped.shape[0], -1)
-        c1 = self.c1_shaped.reshape(self.y_shaped.shape[0], -1, self.length)[_interp_params_inds, _inds_y0, _segment_inds_y0].reshape(self.y_shaped.shape[0], -1)
-        c2 = self.c2_shaped.reshape(self.y_shaped.shape[0], -1, self.length)[_interp_params_inds, _inds_y0, _segment_inds_y0].reshape(self.y_shaped.shape[0], -1)
-        c3 = self.c3_shaped.reshape(self.y_shaped.shape[0], -1, self.length)[_interp_params_inds, _inds_y0, _segment_inds_y0].reshape(self.y_shaped.shape[0], -1)
-
-        dx = x_new - x0
-        y_new = y0 + c1 * dx[None, :] + c2 * dx[None, :] **2 + c3 * dx[None, :]**3
-
-        if hasattr(self.xp, "cuda"):
-            self.xp.get_default_memory_pool().free_all_block()
-        return y_new
