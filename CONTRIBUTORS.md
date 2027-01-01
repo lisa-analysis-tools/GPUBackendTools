@@ -7,3 +7,4 @@ Below is a list of those who have contributed code or data to the releases of GP
 	* [Michael Katz](https://github.com/mikekatz04)
 	* [Maxime Pigou](https://github.com/mpigou)
 	* [Mathieu Dubois](https://github.com/duboism)
+	* [Maria Rosell](https://github.com/Majoburo) (the stage timer)

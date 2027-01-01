@@ -13,6 +13,7 @@
 
    user/interpolate
    user/parallelbase
+   user/stagetimer
    user/gpubackendtools
    user/globals
 
