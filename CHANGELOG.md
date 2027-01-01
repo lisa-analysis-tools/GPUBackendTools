@@ -50,7 +50,7 @@ whose change it is, as on GitHub.
 - A backend for CUDA 11 raised a `NotImplementedError` instead of loading. Not tested: there is no
   machine with CUDA 11 at hand.
 - The derivatives of `CubicSplineSegment` in the C++ header `InterpolateDevice.hh` lacked the factors
-  2, 3 and 6. Nothing in Python uses them, and nothing in the packages of the family.
+  2, 3 and 6. Nothing in Python uses them, and nothing in the packages of the family. (#14)
 
 ## 0.1.1 and earlier
 
