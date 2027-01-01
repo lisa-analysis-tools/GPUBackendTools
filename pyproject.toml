@@ -39,18 +39,10 @@ classifiers = [
 dynamic = [ "version" ]
 
 dependencies = [
-  "jsonschema",                            # To validate content of file registry
-  "matplotlib",
   "numpy",
   "nvidia-ml-py",                          # To detect CUDA version if any
   "platformdirs",                          # To locate config and data dir on all platforms
-  "pydantic",                              # To handle citations and references with advanced dataclasses
-  "pyyaml",                                # To read file registry
-  "requests",                              # To download files automatically
-  "rich",                                  # To display downlaod progress bar
   "scipy",
-  "tqdm",
-  "wrapt",
   #@DEPS_CUPYCUDA@,
   #@DEPS_GPUBACKENDTOOLSCORE@,
 ]
@@ -70,6 +62,10 @@ optional-dependencies.doc = [
 optional-dependencies.testing = [
   "matplotlib",
 ]
+
+urls.Documentation = "https://lisa-analysis-tools.github.io/GPUBackendTools/"
+urls.Issues = "https://github.com/lisa-analysis-tools/GPUBackendTools/issues"
+urls.Source = "https://github.com/lisa-analysis-tools/GPUBackendTools"
 
 [dependency-groups]
 scm = [ "setuptools-scm" ]
