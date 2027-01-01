@@ -387,10 +387,15 @@ endfunction()
 #
 # Call it after CUDA_ARCHITECTURES is set. CMake leaves this optimization out
 # without a message if that property is "native", "all" or "all-major", so these
-# are replaced by the architectures that they stand for.
+# are replaced by the architectures that they stand for. Nothing happens for a
+# target without .cu files, such as a Python module that links a static library.
 #
 # Usage example: enable_device_lto(gbt_gpu_pymatmul)
 function(enable_device_lto target_name)
+  get_target_property(sources ${target_name} SOURCES)
+  if(NOT "${sources}" MATCHES "\\.cu(;|\$)")
+    return()
+  endif()
   if(CMAKE_VERSION VERSION_LESS 3.25)
     message(FATAL_ERROR "Link-time optimization of GPU code needs CMake 3.25.")
   endif()
