@@ -104,9 +104,10 @@ same pattern.
 4. **Registration.** At package import, call
    ``Globals().backends_manager.add_backends({"mypkg_cpu": MyPkgCpuBackend, ...})``.
 5. **Compute objects.** Derive the package's base class from
-   :class:`~gpubackendtools.parallelbase.BackendConsumer`, prefix bare ``force_backend``
-   strings with ``"mypkg_"`` (copy :class:`~gpubackendtools.parallelbase.GBTBackendConsumer`
-   with your own ``_BACKEND_PREFIX``), and return prefixed names from ``supported_backends``.
+   :class:`~gpubackendtools.parallelbase.GBTBackendConsumer` with your own
+   ``_BACKEND_PREFIX``, so that ``force_backend="cpu"`` finds ``"mypkg_cpu"``. Return the full
+   names from ``supported_backends``, the best one first, and only names that you registered in
+   step 4: another name raises ``ValueError``.
 
 .. code-block:: python
 
@@ -151,6 +152,28 @@ same pattern.
 
 
     Globals().backends_manager.add_backends({"mypkg_cpu": MyPkgCpuBackend})
+
+A class of the package then chooses its backend like this:
+
+.. code-block:: python
+
+    from gpubackendtools.parallelbase import GBTBackendConsumer
+
+
+    class MyPkgBase(GBTBackendConsumer):
+        _BACKEND_PREFIX = "mypkg"  # without the underscore
+
+
+    class Doubler(MyPkgBase):
+        @classmethod
+        def supported_backends(cls):
+            return ["mypkg_cpu"]  # with a GPU: ["mypkg_cuda12x", "mypkg_cpu"]
+
+        def __call__(self, x):
+            return self.backend.compute(self.xp.asarray(x))
+
+
+    Doubler(force_backend="cpu")
 
 On the build side, ``cmake_functions.cmake`` in the directory returned by
 :func:`gpubackendtools.get_include` provides
